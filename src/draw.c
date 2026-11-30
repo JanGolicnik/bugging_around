@@ -1,10 +1,6 @@
 #define BUGGIN_DRAW
 #include "base.c"
 
-#define FONT_FIRST_CHAR 32
-#define FONT_N_CHARS 32
-#define FONT_BASE_SIZE 64.0f
-
 cstr common_includes[] = {
     "./res/shaders/common.wgsl"
 };
@@ -12,7 +8,7 @@ cstr common_includes[] = {
 STRUCT(Instance)
 {
     f32 pos[2];
-    f32 size[2];
+    f32 scale[2];
     f32 rot;
     SpriteId sprite;
     f32 opacity;
@@ -21,15 +17,6 @@ STRUCT(Instance)
 };
 
 typedef GenarrHandle SpriteHandle;
-
-STRUCT(Glyph)
-{
-    f32 uv0[2];
-    f32 uv1[2];
-    f32 size_px[2];
-    f32 offset_px[2];
-    f32 advance;
-};
 
 struct {
     SDL_Window* window;
@@ -49,9 +36,6 @@ struct {
         struct {
             f32 width, height;
             f32 time;
-            f32 param1;
-            f32 param2;
-            f32 param3;
         } data;
     } shader_data;
 
@@ -63,10 +47,7 @@ struct {
         ReniBinding binding;
     } atlas;
 
-    struct {
-        Glyph glyphs[FONT_N_CHARS];
-        f32 ascent, descent, line_gap;
-    } text;
+    Font font;
 
     ReniShader shader;
 
@@ -84,87 +65,6 @@ STRUCT(GPUSprite) {
     u32 page;
     f32 _pad;
 };
-
-static void draw_bake_font(ReniTexture texture, u32 layer)
-{
-    u8Slice file = read_file("./res/roboto.ttf", draw._mem.frame);
-
-    stbtt_fontinfo font;
-    if (!stbtt_InitFont(&font, file.start, stbtt_GetFontOffsetForIndex(file.start, 0)))
-        mrw_abort("failed loading font");
-
-    f32 scale = stbtt_ScaleForPixelHeight(&font, FONT_BASE_SIZE);
-
-    i32 ascent, descent, line_gap;
-    stbtt_GetFontVMetrics(&font, &ascent, &descent, &line_gap);
-    draw.text.ascent = ascent * scale;
-    draw.text.descent = descent * scale;
-    draw.text.line_gap = line_gap * scale;
-
-    u8* sdfs[FONT_N_CHARS] = { 0 };
-    stbrp_rect rects[FONT_N_CHARS] = { 0 };
-    i32 n_rects = 0;
-    for (i32 i = 0; i < FONT_N_CHARS; i++)
-    {
-        i32 cp = FONT_FIRST_CHAR + i;
-        Glyph* g = &draw.text.glyphs[i];
-        *g = (Glyph){ 0 };
-
-        i32 advance, lsb;
-        stbtt_GetCodepointHMetrics(&font, cp, &advance, &lsb);
-        g->advance = advance * scale;
-
-        i32 w, h, ox, oy;
-        sdfs[i] = stbtt_GetCodepointSDF(&font, scale, cp, 8, 128, (f32)128 / 8, &w, &h, &ox, &oy);
-        if (!sdfs[i]) continue;
-
-        g->size_px[0] = (f32)w;
-        g->size_px[1] = (f32)h;
-        g->offset_px[0] = (f32)ox;
-        g->offset_px[1] = (f32)oy;
-
-        rects[n_rects++] = (stbrp_rect){ .id = i, .w = w + 1, .h = h + 1 };
-    }
-
-    stbrp_node* nodes = mrw_alloc_n(draw._mem.frame, stbrp_node, ATLAS_SIZE);
-    stbrp_context ctx;
-    stbrp_init_target(&ctx, ATLAS_SIZE, ATLAS_SIZE, nodes, ATLAS_SIZE);
-    if (!stbrp_pack_rects(&ctx, rects, n_rects))
-        mrw_abort("font does not fit into atlas");
-
-    usize layer_size = (usize)ATLAS_SIZE * ATLAS_SIZE * 4;
-    u8* data = mrw_alloc_n(draw._mem.frame, u8, layer_size);
-    memset(data, 0, layer_size);
-
-    for (i32 r = 0; r < n_rects; r++)
-    {
-        const stbrp_rect* rect = &rects[r];
-        Glyph* g = &draw.text.glyphs[rect->id];
-        const u8* sdf = sdfs[rect->id];
-        i32 w = (i32)g->size_px[0];
-        i32 h = (i32)g->size_px[1];
-
-        for (i32 y = 0; y < h; y++)
-        {
-            for (i32 x = 0; x < w; x++)
-            {
-                u8 d = sdf[y * w + x];
-                u8* px = &data[((usize)(rect->y + y) * ATLAS_SIZE + rect->x + x) * 4];
-                px[0] = px[1] = px[2] = px[3] = d;
-            }
-        }
-
-        g->uv0[0] = (f32)rect->x / ATLAS_SIZE;
-        g->uv0[1] = (f32)rect->y / ATLAS_SIZE;
-        g->uv1[0] = (f32)(rect->x + w) / ATLAS_SIZE;
-        g->uv1[1] = (f32)(rect->y + h) / ATLAS_SIZE;
-    }
-
-    for (i32 i = 0; i < FONT_N_CHARS; i++)
-        stbtt_FreeSDF(sdfs[i], font.userdata);
-
-    reni_texture_write_layer(draw.reni, texture, (u8Slice)slice_to(data, layer_size), layer);
-}
 
 void draw_load_sprites(void)
 {
@@ -187,7 +87,7 @@ void draw_load_sprites(void)
         stbi_image_free(img);
     }
 
-    draw_bake_font(draw.atlas.tex, ATLAS_PAGE_COUNT);
+    draw.font = font_bake(draw.reni, draw.atlas.tex, ATLAS_PAGE_COUNT, draw._mem.frame);
 
     draw.atlas.layout = reni_create_binding_layout(draw.reni, (ReniBindingLayoutConfig) {
         .entries[0] = {
@@ -229,7 +129,7 @@ void draw_load_sprites(void)
 
     for (i32 i = 0; i < FONT_N_CHARS; i++)
     {
-        const Glyph* g = &draw.text.glyphs[i];
+        const Glyph* g = &draw.font.glyphs[i];
         sprites_buffer[SPRITE_COUNT + i] = (GPUSprite){
             .uv0 = { g->uv0[0], g->uv1[1] },
             .uv1 = { g->uv1[0], g->uv0[1] },
@@ -294,7 +194,7 @@ void draw_init_shaders(void)
                 },
                 .attributes[1] = {
                     .location = 1,
-                    .offset = offsetof(Instance, size),
+                    .offset = offsetof(Instance, scale),
                     .format = ReniVertexFormat_Float32x2,
                 },
                 .attributes[2] = {
@@ -396,7 +296,7 @@ vec2s draw_size(void) { return (vec2s){{ draw_width(), draw_height() }}; }
 bool draw_is_char_drawable(u8 c)
 {
     if (c < FONT_FIRST_CHAR || c >= FONT_FIRST_CHAR + FONT_N_CHARS) return false;
-    return draw.text.glyphs[c - FONT_FIRST_CHAR].size_px[0] > 0.0f;
+    return draw.font.glyphs[c - FONT_FIRST_CHAR].size_px[0] > 0.0f;
 }
 
 u32 draw_text_draw_len(str text)
@@ -442,7 +342,7 @@ void draw_scene(Scene* scene, f32 time)
             while (scene_next_entity(scene, &iter))
             {
                 Entity* e = iter.entity;
-                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_daw_len(e->sprite.text) : 1;
+                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_draw_len(e->sprite.text) : 1;
             }
         }
         u32 layer_offset[Layer_Count] = { 0 };
@@ -462,18 +362,14 @@ void draw_scene(Scene* scene, f32 time)
             Instance base = (Instance) {
                 .pos = { e->world.pos.x, e->world.pos.y },
                 .scale = { e->world.scale.x * scale, e->world.scale.y * scale },
-                .rot = e->world.rot,
-                .sprite = e->sprite.id,
-                .opacity = e->sprite.opacity,
+                .rot = e->world.rot, .sprite = e->sprite.id, .opacity = e->sprite.opacity,
                 .tint = { e->sprite.tint.r, e->sprite.tint.g, e->sprite.tint.b, e->sprite.tint.a },
             };
             u32 layer = layer_offset[e->sprite.layer];
-            u32* n = &n_sprites_per_layer[e->sprite.layer];
             if (e->sprite.text.start)
             {
-                f32 line_height = (draw.text.ascent - draw.text.descent + draw.text.line_gap) * scale;
+                f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * scale;
                 vec2s pos = {{ 0.0f, 0.0f }};
-
                 slice_for_each(e->sprite.text, c, char)
                 {
                     u8 ch = (u8)*c;
@@ -489,18 +385,18 @@ void draw_scene(Scene* scene, f32 time)
 
                     if (draw_is_char_drawable(ch))
                     {
-                        vec2s p = entity_local_to_world(e, pos);
-                        base.x = p.x; base.y = p.y; base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
+                        vec2s p = entity_local_to_world_pos(e, pos);
+                        base.pos[0] = p.x; base.pos[1] = p.y; base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
                         draw.instances.n_items++;
-                        draw.instances.items[layer + *(n)++] = base;
+                        draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
                     }
-                    pos.x += draw.text.glyphs[ch - FONT_FIRST_CHAR].advance * scale;
+                    pos.x += draw.font.glyphs[ch - FONT_FIRST_CHAR].advance * scale;
                 }
             }
             else
             {
                 draw.instances.n_items++;
-                draw.instances.items[layer + *(n)++] = base;
+                draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
             }
         }
         reni_buffer_write(draw.reni, draw.instance_buffer, slice_vektor_u8(draw.instances), 0);

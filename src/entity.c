@@ -3,7 +3,7 @@
 
 ENUM(Component, u16) {
     CT_Transform = BIT(0),
-    CT_IsHidden = BIT(1),
+    CT_Hidden = BIT(1),
     CT_Sprite = BIT(2),
     CT_Collision = BIT(3),
     CT_Ui = BIT(4),
@@ -12,6 +12,8 @@ ENUM(Component, u16) {
     CT_Leg = BIT(7),
     CT_Link = BIT(8),
     CT_Turret = BIT(9),
+    CT_Bullet = BIT(10),
+    CT_Barrel = BIT(11),
 };
 
 typedef struct Scene Scene;
@@ -39,14 +41,39 @@ ENUM(Layer, u16) {
     Layer_Count
 };
 
+#define XCollisionGroups \
+X(World)\
+X(Bug, X2(Bug) X2(World))\
+X(Bullet, X2(Bug) X2(World))
+
+#define X(name, ...) CollisionGroup_##name,
 ENUM(CollisionGroup, u16) {
-    CollisionGroup_None,
-    CollisionGroup_Centipede = BIT(1),
+    XCollisionGroups
+    CollisionGroup_Count,
 };
+#undef X
+
+#define X(name, ...) [CollisionGroup_##name] = __VA_ARGS__ 0,
+#define X2(a) BIT(CollisionGroup_##a) |
+CollisionGroup collision_table[] = { XCollisionGroups };
+#undef X
+#undef X2
+
+STRUCT(CollisionC)
+{
+    vec2s pos;
+    f32 radius;
+    bool fixed;
+    CollisionGroup group;
+};
+
+typedef struct Entity Entity;
 
 STRUCT(Entity) {
     str name;
     Scene* scene;
+    bool self_owned;
+    EntityHandle owner;
     EntityHandle parent, first_child, next_sibling;
 
     Component components;
@@ -63,12 +90,7 @@ STRUCT(Entity) {
         vec4s tint;
     } sprite;
 
-    struct CollisionC {
-        vec2s pos;
-        f32 radius;
-        bool fixed;
-        CollisionGroup group;
-    } collision;
+    CollisionC collision;
 
     struct UiC {
         bool _;
@@ -130,9 +152,19 @@ vec2s sprite_get_tag_pos(SpriteId id, SpriteTag tag)
     return (vec2s){ 0 };
 }
 
-struct CollisionC collision_from_sprite(SpriteId id, CollisionGroup group)
+CollisionC collision_from_sprite(SpriteId id, CollisionGroup group)
 {
     SpriteTagInfo* tag = sprite_get_tag(id, SpriteTag_collision);
-    if (!tag) return (struct CollisionC){ 0 };
-    return (struct CollisionC){ .radius = tag->radius, .pos = tag->pos, .group = group };
+    if (!tag) return (CollisionC){ 0 };
+    return (CollisionC){ .radius = tag->radius, .pos = tag->pos, .group = group };
+}
+
+bool entity_has_swap(Entity** a, Entity** b, Component ca)
+{
+    if (entity_has(*a, ca)) return true;
+    if (entity_has(*b, ca)) {
+        Entity* tmp = *a; *a = *b; *b = tmp;
+        return true;
+    }
+    return false;
 }

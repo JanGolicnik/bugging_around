@@ -19,9 +19,8 @@ void time_update(void)
     timer.dt_n_samples += 1;
     if (timer.dt_accum > 1.0f) {
         timer.avg_fps = (f32)timer.dt_n_samples / timer.dt_accum;
-        timer.dt_accum -= 1.0f;
         timer.dt_n_samples = 0;
-        mrw_debug_val(timer.avg_fps);
+        timer.dt_accum -= 1.0f;
     }
     timer.time = now;
 }

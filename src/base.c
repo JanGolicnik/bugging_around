@@ -32,6 +32,10 @@
 
 #define VEC2_ONE  GLMS_VEC2_ONE
 #define VEC2_ZERO GLMS_VEC2_ZERO
+#define VEC2_X  (vec2s){{ 1.0f, 0.0f}}
+#define VEC2_NEG_X  (vec2s){{ -1.0f, 0.0f}}
+#define VEC2_Y  (vec2s){{ 0.0f, 1.0f}}
+#define VEC2_NEG_Y  (vec2s){{ 0.0f, -1.0f}}
 
 #define VEC3_ONE  GLMS_VEC3_ONE
 #define VEC3_ZERO GLMS_VEC3_ZERO
@@ -40,6 +44,7 @@
 #define VEC4_ZERO GLMS_VEC4_ZERO
 
 #define RGB(r, g, b) (vec4s){{ r, g, b, 1.0f }}
+#define RGBA(r, g, b, a) (vec4s){{ r, g, b, a }}
 
 static u8Slice read_file(cstr path, Allocator* a) {
     FILE* f = fopen(path, "rb");
@@ -77,6 +82,9 @@ static f32 vec2_angle_to(vec2s from, vec2s to)
 #ifndef BUGGIN_ENTITY
 #include "entity.c"
 
+#ifndef BUGGIN_FONT
+#include "font.c"
+
 #ifndef BUGGIN_SCENE
 #include "scene.c"
 
@@ -89,6 +97,7 @@ static f32 vec2_angle_to(vec2s from, vec2s to)
 #ifndef BUGGIN_GAME
 #include "game.c"
 
+#endif
 #endif
 #endif
 #endif

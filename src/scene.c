@@ -18,8 +18,8 @@ Entity* scene_root(Scene* scene) {
     for (Entity* val = scene_get_entity((e)->scene, (e)->first_child); val; val = scene_get_entity((e)->scene, val->next_sibling))
 
 void entity_set_hidden(Entity* entity, bool val) {
-    if (val) entity_enable_components(entity, CT_IsHidden);
-    else     entity_disable_components(entity, CT_IsHidden);
+    if (val) entity_enable_components(entity, CT_Hidden);
+    else     entity_disable_components(entity, CT_Hidden);
 }
 
 STRUCT(EntityIter) {
@@ -30,7 +30,7 @@ STRUCT(EntityIter) {
 };
 
 bool scene_next_entity(Scene* scene, EntityIter* iter) {
-    FLAG_SET(iter->exclude, CT_IsHidden);
+    FLAG_SET(iter->exclude, CT_Hidden);
     FLAG_CLEAR(iter->exclude, iter->include);
     while (genarr_next_valid(scene->entities, iter)) {
         Component comps = iter->entity->components;
@@ -42,7 +42,7 @@ bool scene_next_entity(Scene* scene, EntityIter* iter) {
     return false;
 }
 
-ENUM(EntityTransformUpdate) {
+ENUM(EntityTransformUpdate, u8) {
     ETU_LOCAL,
     ETU_WORLD,
 };
@@ -63,8 +63,15 @@ Transform transform_calculate_local(Transform parent, Transform world) {
     };
 }
 
-vec2s entity_local_to_world(Entity* e, vec2s local)
-{
+Transform entity_local_to_world(Entity* e, Transform local) {
+    return (Transform) {
+      .pos = vec2_add(e->world.pos, vec2_rotate(vec2_mul(local.pos, e->world.scale), e->world.rot)),
+      .rot = e->world.rot + local.rot,
+      .scale = vec2_mul(e->world.scale, local.scale),
+    };
+}
+
+vec2s entity_local_to_world_pos(Entity* e, vec2s local) {
     return vec2_add(e->world.pos, vec2_rotate(vec2_mul(local, e->world.scale), e->world.rot));
 }
 
@@ -81,7 +88,7 @@ void entity_transform_apply(Entity* entity, Entity* parent, EntityTransformUpdat
     }
 
     for_each_entity_children(entity, child) {
-        if (entity_has(child, CT_IsHidden)) continue;
+        if (entity_has(child, CT_Hidden)) continue;
         entity_transform_apply(child, entity, ETU_LOCAL);
     }
 }
@@ -98,6 +105,8 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
     Entity* entity = scene_get_entity(scene, handle);
     entity->scene = scene;
 
+    if (entity->self_owned) entity->owner = handle;
+
     if (!entity->parent.valid) entity->parent = scene->root;
 
     if (entity->parent.valid)
@@ -108,6 +117,11 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
 
         if (entity->sprite.layer == Layer_Default)
             entity->sprite.layer = parent->sprite.layer;
+
+        if (!entity->owner.valid)
+        {
+            entity->owner = parent->owner;
+        }
     }
 
     if (entity_has(entity, CT_Transform))
@@ -126,7 +140,7 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
     if (entity_has(entity, CT_Sprite))
     {
         if (entity->sprite.text_size == 0.0f) entity->sprite.text_size = FONT_BASE_SIZE;
-        if (vec4_norm2(entity->sprite.tint) == 0.0f) entity->sprite.tint = VEC4_ONE;
+        if (entity->sprite.opacity == 0.0f) entity->sprite.opacity = 1.0f;
     }
 
     return handle;
@@ -139,7 +153,6 @@ void scene_delete_entity(Scene* scene, EntityHandle handle)
 {
     genarr_remove(scene->entities, handle);
 }
-
 
 Entity* entity_first_child_with(Entity* e, Component c)
 {
@@ -157,6 +170,10 @@ cstr indents[] = { "   ", "        ", "            ", "                ", "     
 void scene_print_tree(Entity* e, u32 indent)
 {
    printout("{}{}", indents[indent], e->name);
+   if (e->owner.valid)
+   {
+       printout("|{}|", scene_get_entity(e->scene, e->owner)->name);
+   }
    if (entity_has(e, CT_Transform))
    {
        printout("(x:{.1f} y:{.1f} w:{.1f} h:{.1f})", e->world.pos.x, e->world.pos.y, e->world.scale.x, e->world.scale.y);
@@ -175,4 +192,15 @@ Scene scene_new(Allocator* stable)
     genarr_init(scene.entities, 123, stable);
     scene.root = scene_create_entity(&scene, 0, .name = str("root"));
     return scene;
+}
+
+bool entity_handle_eq(EntityHandle a, EntityHandle b)
+{
+    return a.valid && b.valid && a.i == b.i && a.gen == b.gen;
+}
+
+Entity* entity_owner(Entity* e)
+{
+    Entity *o = scene_get_entity(e->scene, e->owner);
+    return o ? o : e;
 }

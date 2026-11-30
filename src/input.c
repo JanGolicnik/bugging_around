@@ -84,6 +84,20 @@ bool is_finger_down_at(f32 x, f32 y, f32 radius, FingerId* out)
     return out->valid;
 }
 
+bool is_any_finger_pressed(void)
+{
+    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
+    while (genarr_next_valid(input.fingers, &iter)) if (iter.f->down_at == timer.tick) return true;
+    return false;
+}
+
+bool is_any_finger_down(void)
+{
+    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
+    while (genarr_next_valid(input.fingers, &iter)) return true;
+    return false;
+}
+
 bool is_finger_pressed_at(f32 x, f32 y, f32 radius, FingerId* id)
 {
     GENARR_ITER_ALIAS(Finger, f) iter = { 0 };

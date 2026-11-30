@@ -24,7 +24,7 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* e)
 
 SDL_AppResult SDL_AppIterate(void* appstate)
 {
-    game_tick();
+    game_update();
     audio_tick();
     return SDL_APP_CONTINUE;
 }

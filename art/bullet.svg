@@ -1,0 +1,13 @@
+<svg width="44" height="44" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="bullet">
+<circle id="bullet_2" cx="22" cy="22" r="17" fill="#8AED81" stroke-width="10" stroke="#48A152"/>
+<g id="origin">
+<circle id="_origin" cx="22" cy="22" r="4" fill="#D9D9D9"/>
+</g>
+<g id="collision">
+<g id="collision_2">
+<circle id="_collision$" cx="22" cy="22" r="17" fill="#00FFD5" fill-opacity="0.5"/>
+</g>
+</g>
+</g>
+</svg>

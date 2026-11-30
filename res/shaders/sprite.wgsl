@@ -1,9 +1,6 @@
 struct ShaderData {
     resolution: vec2f,
     time: f32,
-    param1: f32,
-    param2: f32,
-    param3: f32,
 }
 
 struct Sprite {
@@ -56,9 +53,9 @@ fn vs_main(@builtin(vertex_index) index: u32, i: InstanceInput) -> VertexOutput 
 }
 
 fn sdf_alpha(d: f32, uv: vec2f) -> f32 {
-    let unit_range = vec2f(16.0f) / vec2f(textureDimensions(texture)) * shader_data.param1;
-    let screen_tex_size = vec2f(1.0) / fwidth(uv) * shader_data.param2;
-    let screen_px_range = max(0.5 * dot(unit_range, screen_tex_size) * shader_data.param3, 1.0);
+    let unit_range = vec2f(16.0f) / vec2f(textureDimensions(texture));
+    let screen_tex_size = vec2f(1.0) / fwidth(uv);
+    let screen_px_range = max(0.5 * dot(unit_range, screen_tex_size), 1.0);
     return clamp(screen_px_range * (d - 0.5) + 0.5, 0.0, 1.0);
 }
 
@@ -67,5 +64,6 @@ fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let tex = textureSample(texture, texture_sampler, in.uv, in.page);
     let text = vec4f(1.0f, 1.0f, 1.0f, sdf_alpha(tex.a, in.uv));
     let color = select(tex, text, in.page == 2);
-    return vec4f(mix(color.rgb, in.tint.rgb, in.tint.a), color.opacity * in.opacity);
+    return vec4f(mix(color.rgb, in.tint.rgb, in.tint.a), color.a * in.opacity);
+    // return color;
 }
