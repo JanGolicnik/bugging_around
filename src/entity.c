@@ -99,6 +99,7 @@ STRUCT(Entity) {
     struct {
         vec2s target;
         f32 next_target_at;
+        bool moving;
     } bug;
 
     struct {

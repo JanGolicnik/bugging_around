@@ -72,13 +72,6 @@ str _anchor_names[9] = { XAnchors };
 typedef enum { XAnchors } Anchor;
 #undef X
 
-bool collision_on_bullet(Entity* a, EntityHandle a_h, Entity* b, EntityHandle b_h)
-{
-    mrw_debug("bullet collided with {}", b->name);
-    // scene_delete_entity(game.scene, a_h);
-    return true;
-}
-
 void game_tick_turrets(void)
 {
     EntityIter iter = { .include = CT_Turret };
@@ -155,7 +148,19 @@ void game_tick_bugs(void)
             e->bug.target = vec2_add(e->world.pos, vec2_scale(input.dpad_dir, Radius * 2.0f));
         }
 
-        if (vec2_distance(e->bug.target, e->world.pos) < Radius)
+        e->bug.moving = vec2_distance(e->bug.target, e->world.pos) > Radius;
+
+        if (e->bug.moving)
+        {
+            vec2s dir = vec2_normalize(vec2_sub(e->bug.target, e->world.pos));
+            e->world.rot = atan2(dir.y, dir.x);
+            e->world.pos = vec2_add(e->world.pos, vec2_scale(dir, 200.0f * timer.dt));
+            entity_apply_world(e);
+
+            sprite->local.rot = sin(timer.time * 10.0f) * 0.1;
+            entity_apply_local(sprite);
+        }
+        else
         {
             sprite->local.rot += -sprite->local.rot * (1.0f - exp(-10.0f * timer.dt));
             entity_apply_local(sprite);
@@ -166,24 +171,24 @@ void game_tick_bugs(void)
                 e->bug.next_target_at = timer.time + mrw_random_f32(1.0f, 5.0f);
             }
         }
-        else
+    }
+
+    {
+        EntityIter iter = { .include = CT_Leg };
+        while (scene_next_entity(game.scene, &iter))
         {
-            vec2s dir = vec2_normalize(vec2_sub(e->bug.target, e->world.pos));
-            e->world.rot = atan2(dir.y, dir.x);
-            e->world.pos = vec2_add(e->world.pos, vec2_scale(dir, 200.0f * timer.dt));
-            entity_apply_world(e);
-
-            sprite->local.rot = sin(timer.time * 10.0f) * 0.1;
-            entity_apply_local(sprite);
-
-            EntityIter iter = { .include = CT_Leg };
-            while (scene_next_entity(game.scene, &iter))
+            Entity* leg = iter.entity;
+            Entity* bug = scene_get_entity(game.scene, leg->owner);
+            if (bug->bug.moving)
             {
-                iter.entity->local.rot = sin(timer.time * 30.0f) * 0.1f;
-                entity_apply_local(iter.entity);
+                leg->local.rot = sin(timer.time * 30.0f) * 0.1f;
+                audio_play(Sound_Click, .pitch = mrw_random_f32(0.5f, 1.5f));
             }
-
-            audio_play_ex(Sound_Click, 1.0f, mrw_random_f32(0.5f, 1.5f));
+            else
+            {
+                leg->local.rot += -leg->local.rot * (1.0f - exp(-10.0f * timer.dt));
+            }
+            entity_apply_local(leg);
         }
     }
 }
@@ -526,17 +531,32 @@ void game_tick_links(void)
 
 SoundHandle music = { 0 };
 f32 music_volume = 0.0f;
+f32 music_pan = 0.0f;
 void game_tick(void)
 {
     game_text("hello everynyan");
     game_text("fps: {}", timer.avg_fps);
 
-    if (slider("music volume", &music_volume, 0.0f, 1.0f, game.mem.frame))
+    if (music.valid)
     {
-        if (!music.valid) {
-            music = audio_play(Sound_Music);
+        if (button(str("music off")))
+        {
+            audio_stop(&music);
         }
-        audio_set_volume(music, music_volume);
+
+        if (slider("volume", &music_volume, 0.0f, 1.0f, game.mem.frame))
+        {
+            audio_set_volume(music, music_volume);
+        }
+
+        if (slider("pan", &music_pan, -1.0f, 1.0f, game.mem.frame))
+        {
+            audio_set_pan(music, music_pan);
+        }
+    }
+    else if (button(str("music on")))
+    {
+        music = audio_play(Sound_Music);
     }
 
     if (button(str("print tree")))

@@ -146,7 +146,8 @@ bool audio_is_ready(void) {
     return audio.all_loaded;
 }
 
-SoundHandle audio_play_ex(SoundId id, f32 volume, f32 pitch) {
+STRUCT(AudioPlayParams) { f32 volume, pitch, pan; };
+SoundHandle audio_play_ex(SoundId id, AudioPlayParams params) {
     if ((u32)id >= Sound_Count || audio.n_active_sounds >= MAX_ACTIVE_SOUNDS)
         return (SoundHandle){ 0 };
 
@@ -171,17 +172,19 @@ SoundHandle audio_play_ex(SoundId id, f32 volume, f32 pitch) {
     audio.n_active_sounds++;
 
     ma_sound_set_looping(&sound->sound, info->loop);
-    ma_sound_set_volume(&sound->sound, volume);
-    ma_sound_set_pitch(&sound->sound, pitch);
+    ma_sound_set_volume(&sound->sound, params.volume);
+    ma_sound_set_pitch(&sound->sound, params.pitch);
+    ma_sound_set_pan(&sound->sound, params.pan);
     ma_sound_start(&sound->sound);
     return h;
 }
 
-#define audio_play(id) audio_play_ex((id), 1.0f, 1.0f)
+#define audio_play(id, ...) audio_play_ex((id), (AudioPlayParams){ .volume = 1.0f, .pitch = 1.0f, .pan = 0.0f })
 
-void audio_stop(SoundHandle h) {
-    ActiveSound* sound = genarr_get(audio.active_sounds, h);
-    if (sound) active_sound_free(h, sound);
+void audio_stop(SoundHandle* h) {
+    ActiveSound* sound = genarr_get(audio.active_sounds, *h);
+    if (sound) active_sound_free(*h, sound);
+    *h = (SoundHandle) { 0 };
 }
 
 bool audio_alive(SoundHandle h) {
@@ -191,6 +194,11 @@ bool audio_alive(SoundHandle h) {
 void audio_set_volume(SoundHandle h, f32 volume) {
     ActiveSound* sound = genarr_get(audio.active_sounds, h);
     if (sound) ma_sound_set_volume(&sound->sound, volume);
+}
+
+void audio_set_pan(SoundHandle h, f32 pan) {
+    ActiveSound* sound = genarr_get(audio.active_sounds, h);
+    if (sound) ma_sound_set_pan(&sound->sound, pan);
 }
 
 void audio_set_pitch(SoundHandle h, f32 pitch) {
