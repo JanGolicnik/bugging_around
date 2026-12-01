@@ -361,25 +361,16 @@ void draw_scene(Scene* scene, f32 time)
             f32 text_scale = e->sprite.text_size / FONT_BASE_SIZE;
             Instance base = (Instance) {
                 .pos = { e->world.pos.x, e->world.pos.y },
-<<<<<<< HEAD
-                .scale = { e->world.scale.x * scale, e->world.scale.y * scale },
-                .rot = e->world.rot, .sprite = e->sprite.id, .opacity = e->sprite.opacity,
-=======
                 .scale = { e->world.scale.x * text_scale, e->world.scale.y * text_scale },
                 .rot = e->world.rot,
                 .sprite = e->sprite.id,
                 .opacity = e->sprite.opacity,
->>>>>>> d963b6d (a)
                 .tint = { e->sprite.tint.r, e->sprite.tint.g, e->sprite.tint.b, e->sprite.tint.a },
             };
             u32 layer = layer_offset[e->sprite.layer];
             if (e->sprite.text.start)
             {
-<<<<<<< HEAD
-                f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * scale;
-=======
                 f32 line_height = (draw.text.ascent - draw.text.descent + draw.text.line_gap) * text_scale;
->>>>>>> d963b6d (a)
                 vec2s pos = {{ 0.0f, 0.0f }};
                 slice_for_each(e->sprite.text, c, char)
                 {
@@ -399,25 +390,15 @@ void draw_scene(Scene* scene, f32 time)
                         vec2s p = entity_local_to_world_pos(e, pos);
                         base.pos[0] = p.x; base.pos[1] = p.y; base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
                         draw.instances.n_items++;
-<<<<<<< HEAD
-                        draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
-                    }
-                    pos.x += draw.font.glyphs[ch - FONT_FIRST_CHAR].advance * scale;
-=======
                         draw.instances.items[layer + (*n)++] = base;
                     }
                     pos.x += draw.text.glyphs[ch - FONT_FIRST_CHAR].advance * text_scale;
->>>>>>> d963b6d (a)
                 }
             }
             else
             {
                 draw.instances.n_items++;
-<<<<<<< HEAD
-                draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
-=======
                 draw.instances.items[layer + (*n)++] = base;
->>>>>>> d963b6d (a)
             }
         }
         reni_buffer_write(draw.reni, draw.instance_buffer, slice_vektor_u8(draw.instances), 0);
