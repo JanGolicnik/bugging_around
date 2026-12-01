@@ -5,3 +5,4 @@ build_old
 .clangd
 build/
 .cache/
+src/atlas.h
