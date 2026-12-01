@@ -370,7 +370,7 @@ void draw_scene(Scene* scene, f32 time)
             u32 layer = layer_offset[e->sprite.layer];
             if (e->sprite.text.start)
             {
-                f32 line_height = (draw.text.ascent - draw.text.descent + draw.text.line_gap) * text_scale;
+                f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * text_scale;
                 vec2s pos = {{ 0.0f, 0.0f }};
                 slice_for_each(e->sprite.text, c, char)
                 {
@@ -390,15 +390,15 @@ void draw_scene(Scene* scene, f32 time)
                         vec2s p = entity_local_to_world_pos(e, pos);
                         base.pos[0] = p.x; base.pos[1] = p.y; base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
                         draw.instances.n_items++;
-                        draw.instances.items[layer + (*n)++] = base;
+                        draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
                     }
-                    pos.x += draw.text.glyphs[ch - FONT_FIRST_CHAR].advance * text_scale;
+                    pos.x += draw.font.glyphs[ch - FONT_FIRST_CHAR].advance * text_scale;
                 }
             }
             else
             {
                 draw.instances.n_items++;
-                draw.instances.items[layer + (*n)++] = base;
+                draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
             }
         }
         reni_buffer_write(draw.reni, draw.instance_buffer, slice_vektor_u8(draw.instances), 0);
