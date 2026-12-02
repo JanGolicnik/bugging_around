@@ -14,8 +14,16 @@ STRUCT(Collision)
     f32 depth;
 };
 
+ENUM(GameState, u16)
+{
+    GameState_Loading = 0,
+    GameState_Menu,
+    GameState_Playing,
+};
+
 struct {
     bool in_background;
+    GameState state;
 
     struct {
         BumpAllocator _frame;
@@ -29,19 +37,31 @@ struct {
 
     EntityHandle anchors[9];
 
-    EntityHandle stinkbug;
-    EntityHandle ladybug;
-    EntityHandle centipede;
-
-    EntityHandle stump;
-
-    struct
-    {
+    struct {
         EntityHandle root;
-        EntityHandle bg;
-        EntityHandle pad;
-        FingerId finger;
-    } dpad;
+        EntityHandle logo;
+    } loading;
+
+    struct {
+        EntityHandle root;
+        EntityHandle play_btn;
+    } menu;
+
+    struct {
+        EntityHandle root;
+        EntityHandle stinkbug;
+        EntityHandle ladybug;
+        EntityHandle centipede;
+        EntityHandle stump;
+
+        struct
+        {
+            EntityHandle root;
+            EntityHandle bg;
+            EntityHandle pad;
+            FingerId finger;
+        } dpad;
+    } playing;
 
     Collision collisions[MAX_COLLISIONS];
     u32 n_collisions;
@@ -182,7 +202,7 @@ void game_tick_bugs(void)
             if (bug->bug.moving)
             {
                 leg->local.rot = sin(timer.time * 30.0f) * 0.1f;
-                audio_play(Sound_Click, .pitch = mrw_random_f32(0.5f, 1.5f));
+                // audio_play(Sound_Click, .volume = .1, .pitch = mrw_random_f32(0.5f, 1.5f));
             }
             else
             {
@@ -338,92 +358,6 @@ EntityHandle spawn_centipede(vec2s pos)
     return h;
 }
 
-bool game_init(void)
-{
-    game.mem.stable = nullptr;
-    game.mem._frame = (BumpAllocator){ MRW_BUMP_IMPL };
-    game.mem.frame = (Allocator*)&game.mem._frame;
-
-    game.scene = game_new_scene();
-
-    array_for_each_i(_anchors, i) {
-        game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
-    }
-
-    game.stinkbug = spawn_stinkbug(VEC2_ZERO);
-    game.ladybug = spawn_ladybug(VEC2_ZERO);
-    game.centipede = spawn_centipede(VEC2_ZERO);
-
-    EntityHandle leaves = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("leaves"),
-        .parent = game.anchors[Anchor_mt],
-        .sprite.id = SPRITE_LEAVES,
-        .sprite.layer = Layer_Debug
-    );
-    for (u32 i = 0; i < sprites[SPRITE_LEAVES].n_tags; i++)
-    {
-        SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_LEAVES].tags_i + i];
-        if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("leaf"),
-            .parent = leaves,
-            .sprite.id = SPRITE_LEAF,
-            .local.pos = t->pos,
-            .local.rot = t->rot,
-            .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? 1.0f : -1.0f, 1.0f }}
-        );
-    }
-
-    game.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
-        .parent = game.anchors[Anchor_mm],
-        .sprite.id = SPRITE_STUMP,
-        .sprite.layer = Layer_Background2
-    );
-    for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
-    {
-        SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
-        if (t->tag != SpriteTag_leg) continue;
-        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
-            .parent = game.stump,
-            .sprite.id = SPRITE_STUMP_LEG,
-            .local.pos = t->pos,
-            .local.rot = t->rot,
-            .sprite.layer = Layer_Background1
-        );
-    }
-
-    game.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
-        .parent = game.anchors[Anchor_lb],
-        .local.pos = vec2_adds(vec2_scale(sprite_size(SPRITE_DPAD_BG), 0.5f), 50.0f),
-        .sprite.layer = Layer_Ui
-    );
-
-    game.dpad.bg = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_bg"),
-        .parent = game.dpad.root,
-        .sprite.id = SPRITE_DPAD_BG
-    );
-    game.dpad.pad = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_pad"),
-        .parent = game.dpad.root,
-        .sprite.id = SPRITE_DPAD_PAD
-    );
-
-//     EntityHandle tes2 = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("woah"),
-//         .sprite.text = str("HELLO"),
-//         .sprite.layer = Layer_Debug,
-//         .sprite.text_size = 128.0f
-//     );
-//     tween(tes2, sprite.text_size, FONT_BASE_SIZE * 10.0f, 1.0f, EASE_INOUT, .flags = Tween_Loop);
-//
-//     EntityHandle tes = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("woah2"),
-//         .sprite.text = str("jaz\nsem\njan"),
-//         .sprite.layer = Layer_Debug,
-//         .sprite.tint = RGBA(1.0, 0.0, 0.0, 0.0),
-//         .world.pos.y = 256.0f,
-//         .world.scale = VEC2_ONE,
-//     );
-//     tween(tes, sprite.tint.a, 1.0f, .1f, EASE_INOUT, .flags = Tween_Loop);
-
-    return true;
-}
-
 #define game_text(...) text(mrw_format(game.mem.frame, __VA_ARGS__))
 
 void game_tick_collisions(void)
@@ -486,11 +420,11 @@ void game_tick_collisions(void)
 
 void game_tick_ui(void)
 {
-    f32 dpad_radius = entity_sprite_size(scene_get_entity(game.scene, game.dpad.bg)).x * .5f;
-    Entity* pad = scene_get_entity(game.scene, game.dpad.pad);
-    if (is_finger_down_at(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.dpad.finger))
+    f32 dpad_radius = entity_sprite_size(scene_get_entity(game.scene, game.playing.dpad.bg)).x * .5f;
+    Entity* pad = scene_get_entity(game.scene, game.playing.dpad.pad);
+    if (is_finger_down_at(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.playing.dpad.finger))
     {
-        pad->world.pos = finger_pos(game.dpad.finger);
+        pad->world.pos = finger_pos(game.playing.dpad.finger);
         entity_apply_world(pad);
         if (vec2_norm(pad->local.pos) > dpad_radius)
         {
@@ -529,72 +463,140 @@ void game_tick_links(void)
     }
 }
 
-SoundHandle music = { 0 };
-f32 music_volume = 0.0f;
-f32 music_pan = 0.0f;
+void game_init_loading(void)
+{
+    game.state = GameState_Loading;
+
+    game.loading.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.text = str("loading..."),
+        .sprite.tint = COLOR_BLACK,
+        .parent = game.anchors[Anchor_mm]
+    );
+
+    tween(game.loading.root, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
+}
+
+void game_init_menu(void)
+{
+    game.state = GameState_Menu;
+}
+
+void game_init_playing(void)
+{
+    game.state = GameState_Playing;
+
+    game.playing.stinkbug = spawn_stinkbug(VEC2_ZERO);
+    game.playing.ladybug = spawn_ladybug(VEC2_ZERO);
+    game.playing.centipede = spawn_centipede(VEC2_ZERO);
+
+    EntityHandle leaves = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("leaves"),
+        .parent = game.anchors[Anchor_mt],
+        .sprite.id = SPRITE_LEAVES,
+        .sprite.layer = Layer_Debug
+    );
+    for (u32 i = 0; i < sprites[SPRITE_LEAVES].n_tags; i++)
+    {
+        SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_LEAVES].tags_i + i];
+        if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
+        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("leaf"),
+            .parent = leaves,
+            .sprite.id = SPRITE_LEAF,
+            .local.pos = t->pos,
+            .local.rot = t->rot,
+            .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? 1.0f : -1.0f, 1.0f }}
+        );
+    }
+
+    game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
+        .parent = game.anchors[Anchor_mm],
+        .sprite.id = SPRITE_STUMP,
+        .sprite.layer = Layer_Background2
+    );
+    for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
+    {
+        SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
+        if (t->tag != SpriteTag_leg) continue;
+        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
+            .parent = game.playing.stump,
+            .sprite.id = SPRITE_STUMP_LEG,
+            .local.pos = t->pos,
+            .local.rot = t->rot,
+            .sprite.layer = Layer_Background1
+        );
+    }
+
+    game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
+        .parent = game.anchors[Anchor_lb],
+        .local.pos = vec2_adds(vec2_scale(sprite_size(SPRITE_DPAD_BG), 0.5f), 50.0f),
+        .sprite.layer = Layer_Ui
+    );
+
+    game.playing.dpad.bg = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_bg"),
+        .parent = game.playing.dpad.root,
+        .sprite.id = SPRITE_DPAD_BG
+    );
+    game.playing.dpad.pad = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_pad"),
+        .parent = game.playing.dpad.root,
+        .sprite.id = SPRITE_DPAD_PAD
+    );
+
+//     EntityHandle tes2 = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("woah"),
+//         .sprite.text = str("HELLO"),
+//         .sprite.layer = Layer_Debug,
+//         .sprite.text_size = 128.0f
+//     );
+//     tween(tes2, sprite.text_size, FONT_BASE_SIZE * 10.0f, 1.0f, EASE_INOUT, .flags = Tween_Loop);
+//
+//     EntityHandle tes = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("woah2"),
+//         .sprite.text = str("jaz\nsem\njan"),
+//         .sprite.layer = Layer_Debug,
+//         .sprite.tint = RGBA(1.0, 0.0, 0.0, 0.0),
+//         .world.pos.y = 256.0f,
+//         .world.scale = VEC2_ONE,
+//     );
+//     tween(tes, sprite.tint.a, 1.0f, .1f, EASE_INOUT, .flags = Tween_Loop);
+}
+
+void game_tick_loading(void)
+{
+    if (is_any_finger_down())
+    {
+        scene_delete_entity(game.scene, game.loading.root);
+        memset(&game.loading, 0, sizeof(game.loading));
+        game_init_menu();
+    }
+}
+
+void game_tick_menu(void)
+{
+    game_init_playing();
+}
+
+void game_tick_playing(void)
+{
+    game_tick_ui();
+    game_tick_bugs();
+    game_tick_turrets();
+    game_tick_links();
+    game_tick_collisions();
+}
+
 void game_tick(void)
 {
-    game_text("hello everynyan");
-    game_text("fps: {}", timer.avg_fps);
-
-    if (music.valid)
+    switch(game.state)
     {
-        if (button(str("music off")))
-        {
-            audio_stop(&music);
-        }
-
-        if (slider("volume", &music_volume, 0.0f, 1.0f, game.mem.frame))
-        {
-            audio_set_volume(music, music_volume);
-        }
-
-        if (slider("pan", &music_pan, -1.0f, 1.0f, game.mem.frame))
-        {
-            audio_set_pan(music, music_pan);
-        }
-    }
-    else if (button(str("music on")))
-    {
-        music = audio_play(Sound_Music);
+        case GameState_Loading:
+            game_tick_loading();
+            break;
+        case GameState_Menu:
+            game_tick_menu();
+            break;
+        case GameState_Playing:
+            game_tick_playing();
+            break;
     }
 
-    if (button(str("print tree")))
-    {
-        scene_print_tree(scene_root(game.scene), 0);
-    }
-
-    slider("scaling", &draw.scaling, 0.1f, 10.0f, game.mem.frame);
-    if (button(str("ifon")))
-    {
-        draw_set_size(1179 / 2, 2556 /2);
-        draw.scaling = draw.scaling == 1.0f ? 2.0f : 1.0f;
-    }
-
-    tweens_update(game.scene, timer.dt);
-
-    game_tick_ui();
-
-    game_tick_bugs();
-
-    game_tick_turrets();
-
-    game_tick_links();
-
-    game_tick_collisions();
-
-    FingerId finger = { 0 };
-    if (is_finger_pressed_at(0.0f, 0.0f, 100.0f, &finger))
-    {
-        EntityHandle e = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("test"),
-            .sprite.id = SPRITE_DPAD_PAD,
-            .sprite.layer = Layer_Debug,
-            .world.pos = finger_pos(finger),
-            .world.scale = {{ 1.0f, 1.0f }}
-        );
-        tween(e, world.pos.x, 100.0f, 2.0f, EASE_OUT_ELASTIC, .flags = Tween_Relative | Tween_World);
-        tween(e, world.scale, VEC2_ZERO, 1.0f, EASE_OUT, .delay = 1.0f, .flags = Tween_Delete);
-    }
+    timer.tick++;
 }
 
 void game_update(void)
@@ -608,17 +610,15 @@ void game_update(void)
 
     time_update();
 
+    tweens_update(game.scene, timer.dt);
+
     RIPPLE( FORM( .width = FROM_CHILD, .height = FROM_CHILD), RECT( .color = RIPPLE_RGBA(0x2e2e2ebf), .radiusBR = .15f ) )
     {
+        game_text("fps: {}", timer.avg_fps);
+        if (button(str("print tree"))) scene_print_tree(scene_root(game.scene), 0);
+
         game_tick();
-        GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-        while (genarr_next_valid(input.fingers, &iter))
-            game_text("finger {} x: {} y: {}", iter.f->id, iter.f->x, iter.f->y);
-
-        timer.tick++;
     }
-
-    // game_print_tree(scene_get_entity(game.scene, game.scene->root), 0);
 
     draw_scene(game.scene, timer.time);
 }
@@ -687,4 +687,21 @@ SDL_AppResult game_on_event(SDL_Event* e)
         default: break;
     }
     return SDL_APP_CONTINUE;
+}
+
+bool game_init(void)
+{
+    game.mem.stable = nullptr;
+    game.mem._frame = (BumpAllocator){ MRW_BUMP_IMPL };
+    game.mem.frame = (Allocator*)&game.mem._frame;
+
+    game.scene = game_new_scene();
+
+    array_for_each_i(_anchors, i) {
+        game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
+    }
+
+    game_init_loading();
+
+    return true;
 }

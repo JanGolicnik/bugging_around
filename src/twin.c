@@ -7,10 +7,11 @@ ENUM(TweenFlags, u8) {
     Tween_Playing = BIT(0),
     Tween_From = BIT(1),
     Tween_Relative = BIT(2),
-    Tween_Loop = BIT(3),
-    Tween_Delete = BIT(4),
-    Tween_Local = BIT(5),
-    Tween_World = BIT(6),
+    Tween_Bounce = BIT(3),
+    Tween_Loop = BIT(4),
+    Tween_Delete = BIT(5),
+    Tween_Local = BIT(6),
+    Tween_World = BIT(7),
 };
 
 typedef struct {
@@ -75,6 +76,11 @@ void tweens_update(Scene* scene, f32 dt)
         if (progress >= 1.0f)
         {
             if (FLAG_HAS(tween->flags, Tween_Loop)) {
+                tween->time = 0;
+                continue;
+            }
+
+            if (FLAG_HAS(tween->flags, Tween_Bounce)) {
                 for (i32 j = 0; j < tween->count; j++)
                 {
                     f32 tmp = tween->from[j];

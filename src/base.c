@@ -46,6 +46,8 @@
 #define RGB(r, g, b) (vec4s){{ r, g, b, 1.0f }}
 #define RGBA(r, g, b, a) (vec4s){{ r, g, b, a }}
 
+#define COLOR_BLACK RGB(0.05f, 0.05f, 0.05f)
+
 static u8Slice read_file(cstr path, Allocator* a) {
     FILE* f = fopen(path, "rb");
     fseek(f, 0, SEEK_END); long n = ftell(f);
