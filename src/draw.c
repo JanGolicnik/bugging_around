@@ -1,3 +1,4 @@
+#include "marrow/marrow.h"
 #define BUGGIN_DRAW
 #include "base.c"
 
@@ -306,6 +307,16 @@ u32 draw_text_draw_len(str text)
     return n;
 }
 
+void shift_instances(InstanceSlice s, f32 dx, f32 dy)
+{
+    if (dx == 0.0f && dy == 0.0f) return;
+    slice_for_each(s, instance, Instance)
+    {
+        instance->pos[0] += dx;
+        instance->pos[1] += dy;
+    }
+}
+
 void draw_scene(Scene* scene, f32 time)
 {
     if (!draw.surface.h.valid)
@@ -367,38 +378,63 @@ void draw_scene(Scene* scene, f32 time)
                 .opacity = e->sprite.opacity,
                 .tint = { e->sprite.tint.r, e->sprite.tint.g, e->sprite.tint.b, e->sprite.tint.a },
             };
+
             u32 layer = layer_offset[e->sprite.layer];
+            u32* count = &n_sprites_per_layer[e->sprite.layer];
+            Instance* out = draw.instances.items + layer;
             if (e->sprite.text.start)
             {
                 f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * text_scale;
+                f32 align = text_align[e->sprite.text_align];
+
+                vec2s o  = e->world.pos;
+                vec2s ex = vec2_sub(entity_local_to_world_pos(e, (vec2s){{ 1.0f, 0.0f }}), o);
+                vec2s ey = vec2_sub(entity_local_to_world_pos(e, (vec2s){{ 0.0f, 1.0f }}), o);
+
+                u32 text_i = *count;
+                u32 line_i = *count;
+                u32 n_lines = 1;
                 vec2s pos = {{ 0.0f, 0.0f }};
                 slice_for_each(e->sprite.text, c, char)
                 {
                     u8 ch = (u8)*c;
                     if (ch == '\n')
                     {
+                        f32 shift = -pos.x * align;
+                        shift_instances((InstanceSlice)slice_range(out, line_i, *count), shift * ex.x, shift * ex.y);
+                        line_i = *count;
+                        n_lines++;
                         pos.x = 0.0f;
                         pos.y -= line_height;
                         continue;
                     }
 
-                    if (ch < FONT_FIRST_CHAR || ch >= FONT_FIRST_CHAR + FONT_N_CHARS)
-                        continue;
+                    if (ch < FONT_FIRST_CHAR || ch >= FONT_FIRST_CHAR + FONT_N_CHARS) continue;
 
                     if (draw_is_char_drawable(ch))
                     {
-                        vec2s p = entity_local_to_world_pos(e, pos);
-                        base.pos[0] = p.x; base.pos[1] = p.y; base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
+                        base.pos[0] = o.x + pos.x * ex.x + pos.y * ey.x;
+                        base.pos[1] = o.y + pos.x * ex.y + pos.y * ey.y;
+                        base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
                         draw.instances.n_items++;
-                        draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
+                        out[(*count)++] = base;
                     }
                     pos.x += draw.font.glyphs[ch - FONT_FIRST_CHAR].advance * text_scale;
+                }
+
+                f32 shift = -pos.x * align;
+                shift_instances((InstanceSlice)slice_range(out, line_i, *count), shift * ex.x, shift * ex.y);
+
+                if (e->sprite.text_align == TEXT_ALIGN_CENTER)
+                {
+                    f32 dy = ((f32)(n_lines - 1) * line_height - (draw.font.ascent + draw.font.descent) * text_scale) * 0.5f;
+                    shift_instances((InstanceSlice)slice_range(out, text_i, *count), dy * ey.x, dy * ey.y);
                 }
             }
             else
             {
                 draw.instances.n_items++;
-                draw.instances.items[layer + n_sprites_per_layer[e->sprite.layer]++] = base;
+                out[(*count)++] = base;
             }
         }
         reni_buffer_write(draw.reni, draw.instance_buffer, slice_vektor_u8(draw.instances), 0);

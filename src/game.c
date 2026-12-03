@@ -468,12 +468,32 @@ void game_init_loading(void)
     game.state = GameState_Loading;
 
     game.loading.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
-        .sprite.text = str("loading..."),
+        .sprite.text = str("left"),
         .sprite.tint = COLOR_BLACK,
         .parent = game.anchors[Anchor_mm]
     );
 
+    EntityHandle centered = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.text = str("centered"),
+        .sprite.tint = COLOR_BLACK,
+        .sprite.text_align = TEXT_ALIGN_CENTER,
+        .parent = game.anchors[Anchor_mm],
+        .world.pos.y = 100.0f,
+        .world.scale = VEC2_ONE
+    );
+
+    EntityHandle right = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.text = str("right"),
+        .sprite.tint = COLOR_BLACK,
+        .sprite.text_align = TEXT_ALIGN_RIGHT,
+        .parent = game.anchors[Anchor_mm],
+        .world.pos.y = 200.0f,
+        .world.scale = VEC2_ONE
+    );
+
     tween(game.loading.root, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
+    tween(centered, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
+    tween(right, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
 }
 
 void game_init_menu(void)

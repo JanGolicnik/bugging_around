@@ -16,6 +16,14 @@ ENUM(Component, u16) {
     CT_Barrel = BIT(11),
 };
 
+ENUM(TextAlign, u16)
+{
+    TEXT_ALIGN_LEFT,
+    TEXT_ALIGN_CENTER,
+    TEXT_ALIGN_RIGHT,
+};
+f32 text_align[] = {0.0f, 0.5f, 1.0f};
+
 typedef struct Scene Scene;
 
 typedef GenarrHandle EntityHandle;
@@ -88,6 +96,7 @@ STRUCT(Entity) {
         f32 text_size;
         str text;
         vec4s tint;
+        TextAlign text_align;
     } sprite;
 
     CollisionC collision;

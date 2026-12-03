@@ -23,7 +23,7 @@ static Font font_bake(Reni* reni, ReniTexture texture, u32 layer, Allocator* fra
 {
     Font font = { 0 };
 
-    u8Slice file = read_file("./res/roboto.ttf", frame);
+    u8Slice file = read_file("./res/font.ttf", frame);
 
     stbtt_fontinfo info;
     if (!stbtt_InitFont(&info, file.start, stbtt_GetFontOffsetForIndex(file.start, 0)))
