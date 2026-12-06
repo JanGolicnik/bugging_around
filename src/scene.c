@@ -149,8 +149,40 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
 #define scene_create_entity(_scene, _comps, ...)\
     _scene_create_entity((_scene), genarr_add((_scene)->entities, (Entity){ .components = (_comps), __VA_ARGS__ }))
 
+bool entity_handle_eq(EntityHandle a, EntityHandle b)
+{
+    return a.valid && b.valid && a.i == b.i && a.gen == b.gen;
+}
+
 void scene_delete_entity(Scene* scene, EntityHandle handle)
 {
+    Entity* e = scene_get_entity(scene, handle);
+
+    EntityHandle child = e->first_child;
+    while (child.valid)
+    {
+        Entity* c = scene_get_entity(scene, child);
+        EntityHandle next = c->next_sibling;
+        scene_delete_entity(scene, child);
+        child = next;
+    }
+
+    if (e->parent.valid)
+    {
+        Entity* p = scene_get_entity(scene, e->parent);
+        if (entity_handle_eq(p->first_child, handle))
+        {
+            p->first_child = e->next_sibling;
+        }
+        else
+        {
+            Entity* prev = scene_get_entity(scene, p->first_child);
+            while (!entity_handle_eq(prev->next_sibling, handle))
+                prev = scene_get_entity(scene, prev->next_sibling);
+            prev->next_sibling = e->next_sibling;
+        }
+    }
+
     genarr_remove(scene->entities, handle);
 }
 
@@ -192,11 +224,6 @@ Scene scene_new(Allocator* stable)
     genarr_init(scene.entities, 123, stable);
     scene.root = scene_create_entity(&scene, 0, .name = str("root"));
     return scene;
-}
-
-bool entity_handle_eq(EntityHandle a, EntityHandle b)
-{
-    return a.valid && b.valid && a.i == b.i && a.gen == b.gen;
 }
 
 Entity* entity_owner(Entity* e)
