@@ -727,8 +727,8 @@ bool game_init(void)
         game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
     }
 
-    // game_init_loading();
-    game_init_playing();
+    game_init_loading();
+    // game_init_playing();
 
     return true;
 }
