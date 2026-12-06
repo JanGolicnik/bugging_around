@@ -38,8 +38,9 @@ struct {
     EntityHandle anchors[9];
 
     struct {
-        EntityHandle root;
         EntityHandle logo;
+        EntityHandle metamorph;
+        f32 start_time;
     } loading;
 
     struct {
@@ -235,7 +236,7 @@ EntityHandle spawn_stinkbug(vec2s pos)
                 .parent = body,
                 .local.pos = t->pos,
                 .local.rot = t->rot,
-                .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? -1.0f : 1.0f, 1.0f }}
+                .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
             );
             scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
                 .parent = joint,
@@ -286,7 +287,7 @@ EntityHandle spawn_ladybug(vec2s pos)
             .parent = body,
             .local.pos = t->pos,
             .local.rot = t->rot,
-            .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? -1.0f : 1.0f, 1.0f }}
+            .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
         );
         scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
             .parent = joint,
@@ -337,7 +338,7 @@ EntityHandle spawn_centipede(vec2s pos)
                 .parent = body,
                 .local.pos = t->pos,
                 .local.rot = t->rot,
-                .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? -1.0f : 1.0f, 1.0f }}
+                .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
             );
             scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
                 .parent = joint,
@@ -463,37 +464,41 @@ void game_tick_links(void)
     }
 }
 
+void game_fade_in(f32 delay)
+{
+    EntityHandle fade = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.id = SPRITE_PIXEL,
+        .sprite.tint = COLOR_BLACK,
+        .parent = game.anchors[Anchor_mm],
+        .world.scale = vec2_splat(10000.0f)
+    );
+
+    tween(fade, sprite.opacity, 0.0f, 1.0f, EASE_OUT, Tween_Delete, .delay = delay);
+}
+
 void game_init_loading(void)
 {
     game.state = GameState_Loading;
 
-    game.loading.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
-        .sprite.text = str("left"),
-        .sprite.tint = COLOR_BLACK,
-        .parent = game.anchors[Anchor_mm]
-    );
-
-    EntityHandle centered = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
-        .sprite.text = str("centered"),
-        .sprite.tint = COLOR_BLACK,
-        .sprite.text_align = TEXT_ALIGN_CENTER,
+    game.loading.logo = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.id = SPRITE_BUGGIN____AROUND,
         .parent = game.anchors[Anchor_mm],
-        .world.pos.y = 100.0f,
-        .world.scale = VEC2_ONE
+        .world.pos.y = 400.0f,
+        .world.scale = VEC2_ONE,
     );
 
-    EntityHandle right = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
-        .sprite.text = str("right"),
-        .sprite.tint = COLOR_BLACK,
-        .sprite.text_align = TEXT_ALIGN_RIGHT,
+    game.loading.metamorph = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite.id = SPRITE_THE_METAMORPH,
         .parent = game.anchors[Anchor_mm],
-        .world.pos.y = 200.0f,
-        .world.scale = VEC2_ONE
+        .world.pos.y = -400.0f,
+        .world.scale = VEC2_ONE,
     );
 
-    tween(game.loading.root, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
-    tween(centered, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
-    tween(right, world.rot, -TAU, 1.0f, EASE_LINEAR, Tween_Loop);
+    tween(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World);
+
+    game_fade_in(2.0f);
+
+    game.loading.start_time = timer.time;
 }
 
 void game_init_menu(void)
@@ -523,7 +528,7 @@ void game_init_playing(void)
             .sprite.id = SPRITE_LEAF,
             .local.pos = t->pos,
             .local.rot = t->rot,
-            .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? 1.0f : -1.0f, 1.0f }}
+            .local.scale = (vec2s){{ t->tag == SpriteTag_leg_left ? 1.0f : 1.0f, -1.0f }}
         );
     }
 
@@ -579,9 +584,10 @@ void game_init_playing(void)
 
 void game_tick_loading(void)
 {
-    if (is_any_finger_down())
+    if (is_any_finger_down() || timer.time - game.loading.start_time > 4.0f)
     {
-        scene_delete_entity(game.scene, game.loading.root);
+        scene_delete_entity(game.scene, game.loading.logo);
+        scene_delete_entity(game.scene, game.loading.metamorph);
         memset(&game.loading, 0, sizeof(game.loading));
         game_init_menu();
     }
@@ -721,7 +727,8 @@ bool game_init(void)
         game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
     }
 
-    game_init_loading();
+    // game_init_loading();
+    game_init_playing();
 
     return true;
 }

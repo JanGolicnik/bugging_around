@@ -31,7 +31,7 @@ STRUCT(Sprite) {
     char  ident[128];
     u8*   px;
     i32   w, h;
-    i32   ox, oy;
+    f32   ox, oy;
     Tag   tags[MAX_TAGS];
     u32   n_tags;
     i32   page, x, y;
@@ -120,32 +120,43 @@ static void load_sprite(Sprite* s, resvg_options* opt) {
     bool has_origin = false;
     for (NSVGshape* sh = img->shapes; sh; sh = sh->next) {
         if (sh->id[0] != '_') continue;
+        if (!sh->paths || sh->paths->npts < 7) mrw_abort("{}: tag {} has no usable path", s->path, sh->id);
+        if (s->n_tags >= MAX_TAGS) mrw_abort("{}: more than {} tags", s->path, MAX_TAGS);
         Tag* t = &s->tags[s->n_tags];
 
-        f32* p = sh->paths->pts;
-        f32 vx[3] = { p[0], p[6],  p[12] };
-        f32 vy[3] = { p[1], p[7],  p[13] };
-        f32 cx = (vx[0] + vx[1] + vx[2]) / 3.0f;
-        f32 cy = (vy[0] + vy[1] + vy[2]) / 3.0f;
+        i32 n = c_str_len(sh->id);
+        for (i32 i = n - 1; i >= 0; i--) if (sh->id[i] == '$') { sh->id[i] = 0; break; }
+        make_tag_name(sh->id, t->name, sizeof(t->name));
 
-        i32 farthest_i = 0;
-        f32 dist = 0.0f;
-        for (i32 i = 0; i < 3; i++) {
-            f32 dx = vx[i] - cx, dy = vy[i] - cy;
-            f32 d = dx*dx + dy*dy;
-            if (d > dist) { dist = d; farthest_i = i; }
+        f32* b = sh->paths->bounds;
+        t->radius = fmaxf(b[2] - b[0], b[3] - b[1]) * 0.5f;
+
+        bool is_circle = c_str_cmp(t->name, "_origin") == 0 || c_str_cmp(t->name, "_collision") == 0;
+
+        f32 cx, cy;
+        if (is_circle) {
+            cx = (b[0] + b[2]) * 0.5f;
+            cy = (b[1] + b[3]) * 0.5f;
+            t->rot = 0.0f;
+        } else {
+            f32* p = sh->paths->pts;
+            f32 vx[3] = { p[0], p[6], p[12] };
+            f32 vy[3] = { p[1], p[7], p[13] };
+            cx = (vx[0] + vx[1] + vx[2]) / 3.0f;
+            cy = (vy[0] + vy[1] + vy[2]) / 3.0f;
+
+            i32 tip = 0;
+            f32 best = 0.0f;
+            for (i32 i = 0; i < 3; i++) {
+                f32 dx = vx[i] - cx, dy = vy[i] - cy;
+                f32 d = dx*dx + dy*dy;
+                if (d > best) { best = d; tip = i; }
+            }
+            t->rot = atan2f(-(vy[tip] - cy), vx[tip] - cx);
         }
 
         t->x = cx - x0;
         t->y = cy - y0;
-        t->rot = 3.14 / 2 - atan2f(-(vy[farthest_i] - cy), vx[farthest_i] - cx);
-        t->radius = max(fabs(sh->paths->bounds[0] - sh->paths->bounds[2]), fabs(sh->paths->bounds[1] - sh->paths->bounds[3])) / 2;
-
-        i32 n = c_str_len(sh->id);
-        for (i32 i = n-1; i >= 0; i--) {
-            if (sh->id[i] == '$') { sh->id[i] = 0; break; }
-        }
-        make_tag_name(sh->id, t->name, sizeof(t->name));
 
         if (c_str_cmp(t->name, "_origin") == 0) {
             s->ox = t->x;
@@ -155,10 +166,9 @@ static void load_sprite(Sprite* s, resvg_options* opt) {
         s->n_tags++;
     }
 
-    for (i32 i = 0; i< s->n_tags; i++)
-    {
+    for (u32 i = 0; i < s->n_tags; i++) {
         s->tags[i].x -= s->ox;
-        s->tags[i].y -= s->oy;
+        s->tags[i].y  = s->oy - s->tags[i].y;
     }
 
     nsvgDelete(img);
@@ -266,7 +276,7 @@ static void write_header(SpriteSlice sprites, i32 pages, cstr dir) {
         "typedef struct %{\n"
         "    i32 page;\n"
         "    i32 x, y, w, h;\n"
-        "    i32 ox, oy;\n"
+        "    f32 ox, oy;\n"
         "    f64 u0, v0, u1, v1;\n"
         "    u32 tags_i, n_tags;\n"
         "} SpriteInfo;\n\n");
@@ -282,8 +292,8 @@ static void write_header(SpriteSlice sprites, i32 pages, cstr dir) {
     slice_for_each(sprites, s, Sprite) {
         printfb(f, "    %{ {}, {}, {}, ", s->page, s->x, s->y);
         printfb(f, "{}, {}, {}, {}, ", s->w, s->h, s->ox, s->oy);
-        printfb(f, "{}, {}, ", s->x / (f64)PAGE_SIZE, s->y / (f64)PAGE_SIZE);
-        printfb(f, "{}, {}, ", (s->x + s->w) / (f64)PAGE_SIZE, (s->y + s->h) / (f64)PAGE_SIZE);
+        printfb(f, "{}, {}, ", s->x / (f64)PAGE_SIZE, (s->y + s->h) / (f64)PAGE_SIZE);
+        printfb(f, "{}, {}, ", (s->x + s->w) / (f64)PAGE_SIZE, s->y / (f64)PAGE_SIZE);
         printfb(f, "{}, {} },\n", tag_i, s->n_tags);
         tag_i += s->n_tags;
     }

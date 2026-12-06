@@ -117,7 +117,7 @@ void draw_load_sprites(void)
     {
         const SpriteInfo* s = &sprites[i];
         vec2s size = {{ s->w, s->h }};
-        vec2s origin = vec2_sub(vec2_scale(size, 0.5f), (vec2s){{ s->ox, s->oy }});
+        vec2s origin = {{ size.x * 0.5f - s->ox, s->oy - size.y * 0.5f }};
         GPUSprite out = {
             .uv0 = { s->u0, s->v0 },
             .uv1 = { s->u1, s->v1 },

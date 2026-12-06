@@ -1,32 +1,32 @@
-<svg width="119" height="309" viewBox="0 0 119 309" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="119" height="328" viewBox="0 0 119 328" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="centipede_body_medium">
-<g id="Rectangle 1" filter="url(#filter0_d_78_2046)">
-<path d="M93.2066 105.419C100.52 112.474 101.332 198.487 93.2066 204.199C85.0811 209.911 35.1098 211.255 27.3906 204.199C19.6714 197.143 15.6087 112.81 27.3906 105.419C39.1725 98.0268 85.8937 98.3628 93.2066 105.419Z" fill="#762E07" stroke-width="21" stroke="#4B0000"/>
-</g>
-<g id="Group 31">
+<g id="leg">
 <g id="thing">
-<path id="_leg_left$" d="M62 86L66.3301 104H57.6699L62 86Z" fill="#D9D9D9"/>
+<path id="_leg_right$" d="M46.2928 217.71L64.7372 216.111L63.4461 224.675L46.2928 217.71Z" fill="#D9D9D9"/>
 </g>
 </g>
-<g id="Group 32">
+<g id="leg_2">
 <g id="thing_2">
-<path id="_leg_right$" d="M62 223L66.3301 205H57.6699L62 223Z" fill="#D9D9D9"/>
+<path id="_leg_left$" d="M46.2928 109.547L64.7372 111.145L63.4461 102.581L46.2928 109.547Z" fill="#D9D9D9"/>
 </g>
+</g>
+<g id="Rectangle 1" filter="url(#filter0_d_78_2046)">
+<path d="M93.2066 115.419C100.52 122.474 101.332 208.487 93.2066 214.199C85.0811 219.911 35.1098 221.255 27.3906 214.199C19.6714 207.143 15.6087 122.81 27.3906 115.419C39.1725 108.027 85.8937 108.363 93.2066 115.419Z" fill="#762E07" stroke-width="21" stroke="#4B0000"/>
 </g>
 <g id="origin">
-<circle id="_origin" cx="99" cy="155" r="4" fill="#D9D9D9"/>
+<circle id="_origin" cx="99" cy="165" r="4" fill="#D9D9D9"/>
 </g>
 <g id="asd">
-<circle id="_follow" cx="20" cy="154" r="4" fill="#D9D9D9"/>
+<circle id="_follow" cx="20" cy="164" r="4" fill="#D9D9D9"/>
 </g>
 <g id="collision">
 <g id="collision_2">
-<circle id="_collision$" cx="59" cy="154" r="39" fill="#00FFD5" fill-opacity="0.5"/>
+<circle id="_collision$" cx="59" cy="164" r="39" fill="#00FFD5" fill-opacity="0.5"/>
 </g>
 </g>
 </g>
 <defs>
-<filter id="filter0_d_78_2046" x="5.5" y="89.5" width="108" height="138" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<filter id="filter0_d_78_2046" x="5.5" y="99.5" width="108" height="138" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feFlood flood-opacity="0" result="BackgroundImageFix"/>
 <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
 <feOffset dy="4"/>

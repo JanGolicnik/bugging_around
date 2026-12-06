@@ -37,6 +37,8 @@
 #define VEC2_Y  (vec2s){{ 0.0f, 1.0f}}
 #define VEC2_NEG_Y  (vec2s){{ 0.0f, -1.0f}}
 
+#define vec2_splat(val)  (vec2s){{ val, val}}
+
 #define VEC3_ONE  GLMS_VEC3_ONE
 #define VEC3_ZERO GLMS_VEC3_ZERO
 
