@@ -1,14 +1,13 @@
-<svg width="102" height="180" viewBox="0 0 102 180" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<svg width="177" height="177" viewBox="0 0 177 177" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="cannon2" filter="url(#filter0_d_80_493)">
-<g id="Group 25" filter="url(#filter1_d_80_493)">
-<g id="Group 28">
+<g id="cannon2_barrel_t">
 <g id="thing">
-<path id="_turret$" d="M62 118L66.3301 136H57.6699L62 118Z" fill="#D9D9D9"/>
+<path id="_barrel$" d="M58.0034 138L40.0034 142.33V133.67L58.0034 138Z" fill="#D9D9D9"/>
 </g>
 </g>
-<g id="Group 27">
+<g id="cannon2_barrel_t_2">
 <g id="thing_2">
-<path id="_turret$_2" d="M40 118L44.3301 136H35.6699L40 118Z" fill="#D9D9D9"/>
+<path id="_barrel$_2" d="M58.0034 113L40.0034 117.33V108.67L58.0034 113Z" fill="#D9D9D9"/>
 </g>
 </g>
 <g id="Ellipse 19">
@@ -16,15 +15,14 @@
 <mask id="stroke1_80_493" fill="white">
 <use xlink:href="#stroke0_80_493"/>
 </mask>
-<path d="M4.82415 130C11.3242 90.5 -2.17585 84 50.8242 84C103.824 84 88.8242 91.5 96.8242 130C104.824 168.5 69.8242 176 50.8242 176C31.8242 176 -1.67594 169.5 4.82415 130Z" stroke-width="22" stroke="#A4A4A4" mask="url(#stroke1_80_493)"/>
-</g>
+<path d="M50 79.8276C89.5 86.3277 96 72.8276 96 125.828C96 178.828 88.5 163.828 50 171.828C11.5 179.828 4 144.828 4 125.828C4 106.828 10.5 73.3275 50 79.8276Z" stroke-width="22" stroke="#A4A4A4" mask="url(#stroke1_80_493)"/>
 </g>
 <g id="origin">
-<circle id="_origin" cx="51" cy="130" r="4" fill="#D9D9D9"/>
+<circle id="_origin" cx="50.0034" cy="126" r="4" fill="#D9D9D9"/>
 </g>
 </g>
 <defs>
-<filter id="filter0_d_80_493" x="0" y="0" width="102" height="180" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<filter id="filter0_d_80_493" x="-0.996582" y="-4" width="178" height="180.997" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
 <feFlood flood-opacity="0" result="BackgroundImageFix"/>
 <feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
 <feOffset/>
@@ -34,16 +32,6 @@
 <feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_80_493"/>
 <feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_80_493" result="shape"/>
 </filter>
-<filter id="filter1_d_80_493" x="0" y="0" width="101.993" height="180" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-<feFlood flood-opacity="0" result="BackgroundImageFix"/>
-<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
-<feOffset/>
-<feGaussianBlur stdDeviation="2"/>
-<feComposite in2="hardAlpha" operator="out"/>
-<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/>
-<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_80_493"/>
-<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_80_493" result="shape"/>
-</filter>
-<path id="stroke0_80_493" d="M4.82415 130C11.3242 90.5 -2.17585 84 50.8242 84C103.824 84 88.8242 91.5 96.8242 130C104.824 168.5 69.8242 176 50.8242 176C31.8242 176 -1.67594 169.5 4.82415 130Z"/>
+<path id="stroke0_80_493" d="M50 79.8276C89.5 86.3277 96 72.8276 96 125.828C96 178.828 88.5 163.828 50 171.828C11.5 179.828 4 144.828 4 125.828C4 106.828 10.5 73.3275 50 79.8276Z"/>
 </defs>
 </svg>

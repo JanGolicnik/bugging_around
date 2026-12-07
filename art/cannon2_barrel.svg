@@ -1,14 +1,17 @@
-<svg width="34" height="143" viewBox="0 0 34 143" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg width="144" height="35" viewBox="0 0 144 35" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="cannon2_barrel">
 <g id="Rectangle 11">
-<rect y="-5.5582e-08" width="34" height="143" rx="7" fill="#D9D9D9"/>
+<rect x="0.499999" y="0.499994" width="143" height="34" rx="7" fill="#D9D9D9"/>
 <mask id="stroke0_91_837" fill="white">
-<path d="M1.14433e-08 7C5.12336e-09 3.134 3.13401 -5.12336e-09 7 -1.14433e-08L27 -4.41386e-08C30.866 -5.04586e-08 34 3.13401 34 7L34 136C34 139.866 30.866 143 27 143L7 143C3.13401 143 2.28648e-07 139.866 2.22328e-07 136L1.14433e-08 7Z"/>
+<path d="M136.5 0.5C140.366 0.5 143.5 3.63401 143.5 7.5L143.5 27.5C143.5 31.366 140.366 34.5 136.5 34.5L7.5 34.5C3.634 34.5 0.499999 31.366 0.499999 27.5L0.5 7.49999C0.5 3.634 3.634 0.499994 7.5 0.499994L136.5 0.5Z"/>
 </mask>
-<rect y="-5.5582e-08" width="34" height="143" rx="7" stroke-width="24" stroke="#A4A4A4" mask="url(#stroke0_91_837)"/>
+<rect x="0.499999" y="0.499994" width="143" height="34" rx="7" stroke-width="24" stroke="#A4A4A4" mask="url(#stroke0_91_837)"/>
 </g>
 <g id="origin">
-<circle id="_origin" cx="17" cy="126" r="4" fill="#D9D9D9"/>
+<circle id="_origin" cx="17" cy="17" r="4" fill="#D9D9D9"/>
+</g>
+<g id="thing">
+<path id="_muzzle$" d="M133 5L137.33 23H128.67L133 5Z" fill="#D9D9D9"/>
 </g>
 </g>
 </svg>

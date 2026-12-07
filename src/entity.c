@@ -51,8 +51,9 @@ ENUM(Layer, u16) {
 
 #define XCollisionGroups \
 X(World)\
-X(Bug, X2(Bug) X2(World))\
-X(Bullet, X2(Bug) X2(World))
+X(Bug, X2(Bug) X2(World) X2(Arena))\
+X(Bullet, X2(Bug) X2(World))\
+X(Arena)
 
 #define X(name, ...) CollisionGroup_##name,
 ENUM(CollisionGroup, u16) {
@@ -115,13 +116,17 @@ STRUCT(Entity) {
         EntityHandle follow;
         f32 dist;
     } link;
+
+    struct {
+        f32 damage;
+    } bullet;
 };
 
-void entity_enable_components(Entity* entity, Component components) {
+void entity_enable(Entity* entity, Component components) {
     FLAG_SET(entity->components, components);
 }
 
-void entity_disable_components(Entity* entity, Component components) {
+void entity_disable(Entity* entity, Component components) {
     FLAG_CLEAR(entity->components, components);
 }
 

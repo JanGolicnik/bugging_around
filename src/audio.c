@@ -179,7 +179,7 @@ SoundHandle audio_play_ex(SoundId id, AudioPlayParams params) {
     return h;
 }
 
-#define audio_play(id, ...) audio_play_ex((id), (AudioPlayParams){ .volume = 1.0f, .pitch = 1.0f, .pan = 0.0f })
+#define audio_play(id, ...) audio_play_ex((id), (AudioPlayParams){ .volume = 1.0f, .pitch = 1.0f, .pan = 0.0f, __VA_ARGS__ })
 
 void audio_stop(SoundHandle* h) {
     ActiveSound* sound = genarr_get(audio.active_sounds, *h);

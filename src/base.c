@@ -70,6 +70,11 @@ static f32 vec2_angle_to(vec2s from, vec2s to)
     return atan2(d.y, d.x);
 }
 
+static f32 vec2_angle(vec2s v)
+{
+    return atan2f(v.y, v.x);
+}
+
 #define vec2_len vec2_norm
 
 #include "atlas.h"

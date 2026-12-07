@@ -18,8 +18,8 @@ Entity* scene_root(Scene* scene) {
     for (Entity* val = scene_get_entity((e)->scene, (e)->first_child); val; val = scene_get_entity((e)->scene, val->next_sibling))
 
 void entity_set_hidden(Entity* entity, bool val) {
-    if (val) entity_enable_components(entity, CT_Hidden);
-    else     entity_disable_components(entity, CT_Hidden);
+    if (val) entity_enable(entity, CT_Hidden);
+    else     entity_disable(entity, CT_Hidden);
 }
 
 STRUCT(EntityIter) {
@@ -230,4 +230,9 @@ Entity* entity_owner(Entity* e)
 {
     Entity *o = scene_get_entity(e->scene, e->owner);
     return o ? o : e;
+}
+
+Transform entity_get_tag_world_transform(Entity* e, SpriteTagInfo* t)
+{
+    return entity_local_to_world(e, (Transform){ .pos = t->pos, .rot = t->rot, .scale = VEC2_ONE });
 }

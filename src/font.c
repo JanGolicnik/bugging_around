@@ -70,7 +70,7 @@ static Font font_bake(Reni* reni, ReniTexture texture, u32 layer, Allocator* fra
 
     usize layer_size = (usize)ATLAS_SIZE * ATLAS_SIZE * 4;
     u8* data = mrw_alloc_n(frame, u8, layer_size);
-    memset(data, 0, layer_size);
+    buf_set(data, 0, layer_size);
 
     for (i32 r = 0; r < n_rects; r++)
     {

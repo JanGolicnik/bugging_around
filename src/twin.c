@@ -21,6 +21,7 @@ STRUCT(Tween) {
     Easing ease;
     TweenFlags flags;
     f32 delay, time, duration;
+    i32 bounce;
     f32 from[4], to[4];
 };
 
@@ -86,7 +87,8 @@ void tweens_update(Tweens* t, Scene* scene, f32 dt)
                 continue;
             }
 
-            if (FLAG_HAS(tween->flags, Tween_Bounce)) {
+            if (FLAG_HAS(tween->flags, Tween_Bounce) && tween->bounce >= 0) {
+                tween->bounce = --tween->bounce == 0 ? -1 : max(tween->bounce, 0);
                 for (i32 j = 0; j < tween->count; j++)
                 {
                     f32 tmp = tween->from[j];
