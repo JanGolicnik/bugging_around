@@ -98,9 +98,13 @@ static f32 vec2_angle_to(vec2s from, vec2s to)
 #ifndef BUGGIN_DRAW
 #include "draw.c"
 
+#ifndef BUGGIN_SIM
+#include "sim.c"
+
 #ifndef BUGGIN_GAME
 #include "game.c"
 
+#endif
 #endif
 #endif
 #endif

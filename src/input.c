@@ -13,7 +13,6 @@ typedef GenarrHandle FingerId;
 
 struct {
     GENARR(Finger) fingers;
-    vec2s dpad_dir;
     RippleContext ripple;
 } input;
 
@@ -37,7 +36,7 @@ void input_on_finger(u32 id, f32 x, f32 y, bool down, bool motion)
             FingerId h = genarr_add(input.fingers, (Finger){ .id = id });
             f = genarr_get(input.fingers, h);
         }
-        f->down_at = timer.tick;
+        f->down_at = timer.game.tick;
         f->x = x; f->y = y;
         return;
     }
@@ -75,7 +74,7 @@ bool is_finger_down_at(f32 x, f32 y, f32 radius, FingerId* out)
     while (genarr_next_valid(input.fingers, &iter))
     {
         Finger* f = iter.f;
-        if (f->down_at == timer.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
+        if (f->down_at == timer.game.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
         {
             *out = iter.handle;
             break;
@@ -87,7 +86,7 @@ bool is_finger_down_at(f32 x, f32 y, f32 radius, FingerId* out)
 bool is_any_finger_pressed(void)
 {
     GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter)) if (iter.f->down_at == timer.tick) return true;
+    while (genarr_next_valid(input.fingers, &iter)) if (iter.f->down_at == timer.game.tick) return true;
     return false;
 }
 
@@ -104,7 +103,7 @@ bool is_finger_pressed_at(f32 x, f32 y, f32 radius, FingerId* id)
     while (genarr_next_valid(input.fingers, &iter))
     {
         Finger* f = iter.f;
-        if (f->down_at == timer.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
+        if (f->down_at == timer.game.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
         {
             *id = iter.handle;
             return true;

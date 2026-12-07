@@ -1,18 +1,7 @@
-#include "atlas.h"
-#include "marrow/marrow.h"
 #define BUGGIN_GAME
 #include "base.c"
 
 #define MAX_SCENES 10
-#define MAX_COLLISIONS 1024
-
-STRUCT(Collision)
-{
-    Entity* a, *b;
-    EntityHandle ha, hb;
-    vec2s normal;
-    f32 depth;
-};
 
 ENUM(GameState, u16)
 {
@@ -49,13 +38,8 @@ struct {
     } menu;
 
     struct {
-        EntityHandle root;
-        EntityHandle stinkbug;
-        EntityHandle enemy;
         EntityHandle stump;
-        u32 enemy_hits;
-        f32 next_shot_at;
-        f32 dead_at;
+        f32 tick_accum;
 
         struct
         {
@@ -64,10 +48,9 @@ struct {
             EntityHandle pad;
             FingerId finger;
         } dpad;
-    } playing;
 
-    Collision collisions[MAX_COLLISIONS];
-    u32 n_collisions;
+        SimInput input;
+    } playing;
 } game;
 
 Scene* game_new_scene(void)
@@ -95,333 +78,7 @@ str _anchor_names[9] = { XAnchors };
 typedef enum { XAnchors } Anchor;
 #undef X
 
-void game_tick_turrets(void)
-{
-    Entity* enemy = scene_get_entity(game.scene, game.playing.enemy);
-    if (!enemy) return;
-    bool fire = timer.time >= game.playing.next_shot_at;
-    if (fire) game.playing.next_shot_at = timer.time + 1.0f;
-
-    EntityIter iter = { .include = CT_Turret };
-    while (scene_next_entity(game.scene, &iter))
-    {
-        Entity* e = iter.entity;
-        vec2s dir = vec2_normalize(vec2_sub(enemy->world.pos, e->world.pos));
-        e->world.rot = atan2(dir.y, dir.x);
-        entity_apply_world(e);
-
-        if (fire)
-        {
-            Entity* barrel = entity_first_child_with(e, CT_Barrel);
-            SpriteTagInfo* t = sprite_get_tag(barrel->sprite.id, SpriteTag_barrel);
-            Transform world = entity_local_to_world(barrel, (Transform){ .pos = t->pos, .rot = t->rot, .scale = VEC2_ONE });
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Bullet | CT_Collision, .name = str("bullet"),
-                .parent = game.playing.root,
-                .owner = barrel->owner,
-                .world = world,
-                .sprite.id = SPRITE_BULLET,
-                .sprite.layer = Layer_Debug,
-                .collision = collision_from_sprite(SPRITE_BULLET, CollisionGroup_Bullet),
-            );
-        }
-    }
-
-    {
-        EntityHandle out[16];
-        u32 n_out = 0;
-        EntityIter iter = { .include = CT_Bullet };
-        while (scene_next_entity(game.scene, &iter))
-        {
-            Entity* e = iter.entity;
-            e->world.pos = vec2_add(e->world.pos, vec2_scale(vec2_rotate(VEC2_Y, e->world.rot), -timer.dt * 1000));
-            entity_apply_world(e);
-            if (n_out < 16 && (fabsf(e->world.pos.x) > draw_width() || fabsf(e->world.pos.y) > draw_height()))
-            {
-                out[n_out++] = iter.handle;
-            }
-        }
-        for (u32 i = 0; i < n_out; i++) scene_delete_entity(game.scene, out[i]);
-    }
-}
-
-void game_tick_bugs(void)
-{
-    const f32 Radius = 200.0f;
-    EntityIter iter = { .include = CT_Bug };
-    while (scene_next_entity(game.scene, &iter))
-    {
-        Entity* e = iter.entity;
-        Entity* sprite = entity_first_child_with(e, CT_Sprite);
-        bool player = entity_handle_eq(iter.handle, game.playing.stinkbug);
-
-        if (player)
-        {
-            e->bug.target = vec2_norm2(input.dpad_dir) > 0.001f
-                ? vec2_add(e->world.pos, vec2_scale(input.dpad_dir, Radius * 2.0f))
-                : e->world.pos;
-        }
-
-        e->bug.moving = vec2_distance(e->bug.target, e->world.pos) > Radius;
-
-        if (e->bug.moving)
-        {
-            vec2s dir = vec2_normalize(vec2_sub(e->bug.target, e->world.pos));
-            e->world.rot = atan2(dir.y, dir.x);
-            e->world.pos = vec2_add(e->world.pos, vec2_scale(dir, 200.0f * timer.dt));
-            entity_apply_world(e);
-
-            sprite->local.rot = sin(timer.time * 10.0f) * 0.1;
-            entity_apply_local(sprite);
-        }
-        else
-        {
-            sprite->local.rot += -sprite->local.rot * (1.0f - exp(-10.0f * timer.dt));
-            entity_apply_local(sprite);
-
-            if (!player && e->bug.next_target_at < timer.time)
-            {
-                e->bug.target = (vec2s){{ mrw_random_f32(-0.4f, 0.4f) * draw_width(), mrw_random_f32(-0.3f, 0.3f) * draw_height() }};
-                e->bug.next_target_at = timer.time + mrw_random_f32(1.0f, 5.0f);
-            }
-        }
-    }
-
-    {
-        EntityIter iter = { .include = CT_Leg };
-        while (scene_next_entity(game.scene, &iter))
-        {
-            Entity* leg = iter.entity;
-            Entity* bug = scene_get_entity(game.scene, leg->owner);
-            if (bug->bug.moving)
-            {
-                leg->local.rot = sin(timer.time * 30.0f) * 0.1f;
-            }
-            else
-            {
-                leg->local.rot += -leg->local.rot * (1.0f - exp(-10.0f * timer.dt));
-            }
-            entity_apply_local(leg);
-        }
-    }
-}
-
-EntityHandle spawn_stinkbug(vec2s pos)
-{
-    EntityHandle h = scene_create_entity(game.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("stinkbug"),
-        .parent = game.playing.root,
-        .self_owned = true,
-        .local.pos = pos,
-        .local.scale = VEC2_ONE,
-        .collision = collision_from_sprite(SPRITE_STINKBUG, CollisionGroup_Bug),
-    );
-    EntityHandle body = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-        .parent = h,
-        .sprite.id = SPRITE_STINKBUG,
-        .sprite.layer = Layer_BugsBodies
-    );
-    for (u32 i = 0; i < sprites[SPRITE_STINKBUG].n_tags; i++)
-    {
-        const SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STINKBUG].tags_i + i];
-        if (t->tag == SpriteTag_leg_left || t->tag == SpriteTag_leg_right)
-        {
-            EntityHandle joint = scene_create_entity(game.scene, CT_Transform, .name = str("leg_joint"),
-                .parent = body,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
-            );
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
-                .parent = joint,
-                .sprite.id = SPRITE_STINKBUG_LEG,
-                .sprite.layer = Layer_BugsLegs,
-            );
-        }
-        else if (t->tag == SpriteTag_turret)
-        {
-            EntityHandle turret = scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("cannon !!"),
-                .parent = body,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .sprite.id = SPRITE_CANNON1,
-                .sprite.layer = Layer_Turrets,
-            );
-            SpriteTagInfo* t = sprite_get_tag(SPRITE_CANNON1, SpriteTag_turret);
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Barrel, .name = str("barrel"),
-                .parent = turret,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .sprite.id = SPRITE_CANNON1_BARREL,
-                .sprite.layer = Layer_Barrels,
-            );
-        }
-    }
-    return h;
-}
-
-EntityHandle spawn_ladybug(vec2s pos)
-{
-    EntityHandle h = scene_create_entity(game.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("ladybug"),
-        .parent = game.playing.root,
-        .self_owned = true,
-        .local.pos = pos,
-        .local.scale = VEC2_ONE,
-        .collision = collision_from_sprite(SPRITE_LADYBUG, CollisionGroup_Bug),
-    );
-    EntityHandle body = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-        .parent = h,
-        .sprite.id = SPRITE_LADYBUG,
-        .sprite.layer = Layer_BugsBodies
-    );
-    for (u32 i = 0; i < sprites[SPRITE_LADYBUG].n_tags; i++)
-    {
-        const SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_LADYBUG].tags_i + i];
-        if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-        EntityHandle joint = scene_create_entity(game.scene, CT_Transform, .name = str("leg_joint"),
-            .parent = body,
-            .local.pos = t->pos,
-            .local.rot = t->rot,
-            .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
-        );
-        scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
-            .parent = joint,
-            .sprite.id = SPRITE_LADYBUG_LEG,
-            .sprite.layer = Layer_BugsLegs,
-        );
-    }
-    return h;
-}
-
-EntityHandle spawn_centipede(vec2s pos)
-{
-    EntityHandle h = scene_create_entity(game.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("centipede"),
-        .parent = game.playing.root,
-        .self_owned = true,
-        .local.pos = pos,
-        .local.scale = VEC2_ONE,
-        .sprite.id = SPRITE_CENTIPEDE,
-        .collision = collision_from_sprite(SPRITE_CENTIPEDE, CollisionGroup_Bug)
-    );
-    scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-        .parent = h,
-        .sprite.id = SPRITE_CENTIPEDE,
-        .sprite.layer = Layer_BugsHead,
-    );
-
-    u32 n_segments = 0;
-    EntityHandle segments[10] = { 0 };
-    for (i32 i = sprites[SPRITE_CENTIPEDE].n_tags - 1; i >= 0; i--)
-    {
-        const SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_CENTIPEDE].tags_i + i];
-        SpriteId sprite = SPRITE_COUNT;
-        if (t->tag == SpriteTag_spine_small) sprite = SPRITE_CENTIPEDE_BODY_SMALL;
-        else if (t->tag == SpriteTag_spine_big) sprite = SPRITE_CENTIPEDE_BODY_BIG;
-        else if (t->tag == SpriteTag_spine_medium) sprite = SPRITE_CENTIPEDE_BODY_MEDIUM;
-        else if (t->tag == SpriteTag_spine_tail) sprite = SPRITE_CENTIPEDE_TAIL;
-        else continue;
-
-        EntityHandle body = segments[n_segments++] =
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
-                .parent = game.playing.root,
-                .owner = h,
-                .local.pos = pos,
-                .sprite.id = sprite,
-                .sprite.layer = Layer_BugsBodies,
-            );
-
-        for (u32 j = 0; j < sprites[sprite].n_tags; j++)
-        {
-            const SpriteTagInfo* t = &sprite_tags[sprites[sprite].tags_i + j];
-            if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-            EntityHandle joint = scene_create_entity(game.scene, CT_Transform, .name = str("leg_joint"),
-                .parent = body,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
-            );
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
-                .parent = joint,
-                .sprite.id = SPRITE_CENTIPEDE_LEG,
-                .sprite.layer = Layer_BugsLegs,
-            );
-        }
-    }
-
-    for (u32 i = 0; i < n_segments; i++)
-    {
-        Entity* e = scene_get_entity(game.scene, segments[i]);
-        e->link.follow = i == (n_segments - 1) ? h : segments[i + 1];
-        Entity* follow = scene_get_entity(game.scene, e->link.follow);
-        e->link.dist = vec2_norm(sprite_get_tag(follow->sprite.id, SpriteTag_follow)->pos) * 0.85f;
-        e->collision = collision_from_sprite(e->sprite.id, CollisionGroup_Bug);
-    }
-    return h;
-}
-
 #define game_text(...) text(mrw_format(game.mem.frame, __VA_ARGS__))
-
-void game_tick_collisions(void)
-{
-    game.n_collisions = 0;
-
-    EntityIter iter = { .include = CT_Collision | CT_Transform };
-    while (scene_next_entity(game.scene, &iter) && game.n_collisions < MAX_COLLISIONS)
-    {
-        Entity* a = iter.entity;
-        CollisionC* ca = &a->collision;
-        vec2s a_pos = entity_local_to_world_pos(a, a->collision.pos);
-
-        EntityIter iter2 = iter;
-        while (scene_next_entity(game.scene, &iter2) && game.n_collisions < MAX_COLLISIONS)
-        {
-            Entity* b = iter2.entity;
-            CollisionC* cb = &b->collision;
-            if (!FLAG_HAS(collision_table[ca->group], cb->group) && !FLAG_HAS(collision_table[cb->group], ca->group)) continue;
-            if (entity_handle_eq(a->owner, b->owner)) continue;
-
-            vec2s b_pos = entity_local_to_world_pos(b, cb->pos);
-
-            f32 radius = ca->radius + cb->radius;
-            vec2s aTob = vec2_sub(b_pos, a_pos);
-            f32 dist2 = vec2_norm2(aTob);
-            if (dist2 >= radius * radius) continue;
-
-            f32 dist = sqrtf(dist2);
-            game.collisions[game.n_collisions++] = (Collision){
-                .a = a, .b = b,
-                .ha = iter.handle, .hb = iter2.handle,
-                .depth = radius - dist,
-                .normal = (dist > 1e-6f) ? vec2_scale(aTob, 1.0f / dist) : (vec2s){ .x = 1.0f, .y = 0.0f }
-            };
-        }
-    }
-
-    for (u32 i = 0; i < game.n_collisions; i++)
-    {
-        Collision c = game.collisions[i];
-
-        {
-            Entity *a = c.a;
-            Entity *b = c.b;
-            if (entity_has_swap(&a, &b, CT_Bullet))
-            {
-                if (b->collision.group == CollisionGroup_Bug && !entity_handle_eq(a->owner, b->owner))
-                {
-                    tween(a == c.a ? c.ha : c.hb, sprite.opacity, 0.0f, 0.1f, EASE_OUT, .flags = Tween_Delete);
-                    a->owner = b->owner;
-                    game.playing.enemy_hits++;
-                }
-                continue;
-            }
-        }
-
-        if (c.a->collision.fixed && c.b->collision.fixed) continue;
-        f32 t = c.a->collision.fixed ? 0.0f : (c.b->collision.fixed ? 1.0f : 0.5f);
-        c.a->world.pos = vec2_sub(c.a->world.pos, vec2_scale(c.normal, c.depth * t));
-        c.b->world.pos = vec2_add(c.b->world.pos, vec2_scale(c.normal, c.depth * (1.0f - t)));
-        entity_apply_world(c.a);
-        entity_apply_world(c.b);
-    }
-}
 
 void game_tick_ui(void)
 {
@@ -443,29 +100,7 @@ void game_tick_ui(void)
         entity_apply_local(pad);
     }
 
-    input.dpad_dir = vec2_normalize(pad->local.pos);
-}
-
-void game_tick_links(void)
-{
-    EntityIter iter = { .include = CT_Link };
-    while (scene_next_entity(game.scene, &iter))
-    {
-        Entity* e = iter.entity;
-        vec2s target = scene_get_entity(game.scene, e->link.follow)->world.pos;
-        vec2s diff = vec2_sub(e->world.pos, target);
-        f32 len = vec2_len(diff);
-
-        if (len > e->link.dist)
-        {
-            float k = e->link.dist / len;
-            e->world.pos.x = target.x + diff.x * k;
-            e->world.pos.y = target.y + diff.y * k;
-            e->world.rot   = atan2f(-diff.y, -diff.x);
-        }
-
-        entity_apply_world(e);
-    }
+    game.playing.input.move = vec2_normalize(pad->local.pos);
 }
 
 void game_fade_in(f32 delay)
@@ -477,7 +112,7 @@ void game_fade_in(f32 delay)
         .world.scale = vec2_splat(10000.0f)
     );
 
-    tween(fade, sprite.opacity, 0.0f, 1.0f, EASE_OUT, Tween_Delete, .delay = delay);
+    tween_game(fade, sprite.opacity, 0.0f, 1.0f, EASE_OUT, Tween_Delete, .delay = delay);
 }
 
 void game_init_loading(void)
@@ -498,11 +133,11 @@ void game_init_loading(void)
         .world.scale = VEC2_ONE,
     );
 
-    tween(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World);
+    tween_game(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World);
 
     game_fade_in(2.0f);
 
-    game.loading.start_time = timer.time;
+    game.loading.start_time = timer.game.time;
 }
 
 void game_init_menu(void)
@@ -514,16 +149,10 @@ void game_init_playing(void)
 {
     game.state = GameState_Playing;
 
-    game.playing.root = scene_create_entity(game.scene, CT_Transform, .name = str("playing"),
-        .parent = game.anchors[Anchor_mm],
-    );
-
-    game.playing.stinkbug = spawn_stinkbug((vec2s){{ 0.0f, -0.35f * draw_height() }});
-    vec2s enemy_pos = {{ 0.0f, 0.25f * draw_height() }};
-    game.playing.enemy = mrw_random_f32(0.0f, 1.0f) < 0.5f ? spawn_ladybug(enemy_pos) : spawn_centipede(enemy_pos);
+    sim_init(game.scene, game.anchors[Anchor_mm]);
 //
 //     EntityHandle leaves = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("leaves"),
-//         .parent = game.playing.root,
+//         .parent = sim.root,
 //         .local.pos = scene_get_entity(game.scene, game.anchors[Anchor_mt])->world.pos,
 //         .sprite.id = SPRITE_LEAVES,
 //         .sprite.layer = Layer_Debug
@@ -542,7 +171,7 @@ void game_init_playing(void)
 //     }
 
     game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
-        .parent = game.playing.root,
+        .parent = sim.root,
         .sprite.id = SPRITE_STUMP,
         .sprite.layer = Layer_Background2
     );
@@ -579,7 +208,7 @@ void game_init_playing(void)
 //         .sprite.layer = Layer_Debug,
 //         .sprite.text_size = 128.0f
 //     );
-//     tween(tes2, sprite.text_size, FONT_BASE_SIZE * 10.0f, 1.0f, EASE_INOUT, .flags = Tween_Loop);
+//     tween_game(tes2, sprite.text_size, FONT_BASE_SIZE * 10.0f, 1.0f, EASE_INOUT, .flags = Tween_Loop);
 //
 //     EntityHandle tes = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("woah2"),
 //         .sprite.text = str("jaz\nsem\njan"),
@@ -588,12 +217,12 @@ void game_init_playing(void)
 //         .world.pos.y = 256.0f,
 //         .world.scale = VEC2_ONE,
 //     );
-//     tween(tes, sprite.tint.a, 1.0f, .1f, EASE_INOUT, .flags = Tween_Loop);
+//     tween_game(tes, sprite.tint.a, 1.0f, .1f, EASE_INOUT, .flags = Tween_Loop);
 }
 
 void game_tick_loading(void)
 {
-    if (is_any_finger_down() || timer.time - game.loading.start_time > 4.0f)
+    if (is_any_finger_down() || timer.game.time - game.loading.start_time > 4.0f)
     {
         scene_delete_entity(game.scene, game.loading.logo);
         scene_delete_entity(game.scene, game.loading.metamorph);
@@ -611,51 +240,9 @@ void game_tick_playing(void)
 {
     game_tick_ui();
 
-    if (game.playing.dead_at > 0.0f)
+    for (game.playing.tick_accum += timer.game.dt; game.playing.tick_accum > SIM_DT; game.playing.tick_accum -= SIM_DT)
     {
-        f32 t = timer.time - game.playing.dead_at;
-        if (t >= 3.0f && !game.playing.enemy.valid)
-        {
-            Entity* sb = scene_get_entity(game.scene, game.playing.stinkbug);
-            sb->local.pos = (vec2s){{ 0.0f, -0.2f * draw_height() }};
-            entity_apply_local(sb);
-
-            vec2s enemy_pos = {{ 0.0f, 0.15f * draw_height() }};
-            game.playing.enemy = mrw_random_f32(0.0f, 1.0f) < 0.5f ? spawn_ladybug(enemy_pos) : spawn_centipede(enemy_pos);
-
-            tween(game.playing.root, world.pos, VEC2_ZERO, 2.0f, EASE_INOUT, Tween_World);
-        }
-        if (t >= 5.0f) game.playing.dead_at = 0.0f;
-        return;
-    }
-
-    game_tick_bugs();
-    game_tick_turrets();
-    game_tick_links();
-    game_tick_collisions();
-
-    if (game.playing.enemy_hits >= 10)
-    {
-        {
-            EntityHandle dead[16];
-            u32 n_dead = 0;
-            EntityIter iter = { .include = CT_Link };
-            while (scene_next_entity(game.scene, &iter)) dead[n_dead++] = iter.handle;
-            for (u32 i = 0; i < n_dead; i++) scene_delete_entity(game.scene, dead[i]);
-        }
-        {
-            EntityHandle dead[100];
-            u32 n_dead = 0;
-            EntityIter iter = { .include = CT_Bullet };
-            while (scene_next_entity(game.scene, &iter)) dead[n_dead++] = iter.handle;
-            for (u32 i = 0; i < n_dead; i++) scene_delete_entity(game.scene, dead[i]);
-        }
-        scene_delete_entity(game.scene, game.playing.enemy);
-
-        game.playing.enemy = (EntityHandle){ 0 };
-        game.playing.enemy_hits = 0;
-        game.playing.dead_at = timer.time;
-        tween(game.playing.root, world.pos, ((vec2s){{ 0.0f, draw_height() }}), 2.0f, EASE_INOUT, Tween_World);
+        sim_tick(game.playing.input);
     }
 }
 
@@ -674,7 +261,7 @@ void game_tick(void)
             break;
     }
 
-    timer.tick++;
+    timer.game.tick++;
 }
 
 void game_update(void)
@@ -686,19 +273,18 @@ void game_update(void)
     draw.scaling = 2.0f;
     draw_set_size(1179 / 2, 2556 /2);
 
-    time_update();
-
-    tweens_update(game.scene, timer.dt);
+    time_update_game();
+    tweens_update(&tweens.game, game.scene, timer.game.dt);
 
     RIPPLE( FORM( .width = FROM_CHILD, .height = FROM_CHILD), RECT( .color = RIPPLE_RGBA(0x2e2e2ebf), .radiusBR = .15f ) )
     {
-        game_text("fps: {}", timer.avg_fps);
+        game_text("fps: {}", timer.game.avg_fps);
         if (button(str("print tree"))) scene_print_tree(scene_root(game.scene), 0);
 
         game_tick();
     }
 
-    draw_scene(game.scene, timer.time);
+    draw_scene(game.scene, timer.game.time);
 }
 
 void game_destroy(void)

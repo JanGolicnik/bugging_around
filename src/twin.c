@@ -14,7 +14,7 @@ ENUM(TweenFlags, u8) {
     Tween_World = BIT(7),
 };
 
-typedef struct {
+STRUCT(Tween) {
     EntityHandle target;
     u16 offset;
     u16 count;
@@ -22,22 +22,26 @@ typedef struct {
     TweenFlags flags;
     f32 delay, time, duration;
     f32 from[4], to[4];
-} Tween;
+};
 
-struct {
+STRUCT(Tweens) {
     Tween tweens[MAX_TWEENS];
     u32 n_tweens;
+};
+
+struct {
+    Tweens game, sim;
 } tweens;
 
-void tweens_update(Scene* scene, f32 dt)
+void tweens_update(Tweens* t, Scene* scene, f32 dt)
 {
-    for (i32 i = 0; i < (i32)tweens.n_tweens; i++)
+    for (i32 i = 0; i < (i32)t->n_tweens; i++)
     {
-        Tween *tween = &tweens.tweens[i];
+        Tween *tween = &t->tweens[i];
         Entity *e = scene_get_entity(scene, tween->target);
         if (!e)
         {
-            tweens.tweens[i] = tweens.tweens[--tweens.n_tweens];
+            t->tweens[i] = t->tweens[--t->n_tweens];
             i--;
             continue;
         }
@@ -62,9 +66,11 @@ void tweens_update(Scene* scene, f32 dt)
 
         tween->time += step;
         f32 progress = clamp(tween->time / tween->duration, 0.0f, 1.0f);
-        f32 t = mrw_ease(progress, tween->ease);
-        for (i32 j = 0; j < tween->count; j++)
-            val[j] = tween->from[j] + (tween->to[j] - tween->from[j]) * t;
+        {
+            f32 t = mrw_ease(progress, tween->ease);
+            for (i32 j = 0; j < tween->count; j++)
+                val[j] = tween->from[j] + (tween->to[j] - tween->from[j]) * t;
+        }
 
         if (FLAG_HAS(tween->flags, Tween_World)) {
             entity_apply_world(e);
@@ -92,22 +98,30 @@ void tweens_update(Scene* scene, f32 dt)
             }
 
             if (FLAG_HAS(tween->flags, Tween_Delete)) scene_delete_entity(scene, tween->target);
-            tweens.tweens[i] = tweens.tweens[--tweens.n_tweens];
+            t->tweens[i] = t->tweens[--t->n_tweens];
             i--;
         }
     }
 }
 
-void tween_add(Tween tween, f32* to) {
-    if (tweens.n_tweens >= MAX_TWEENS) return;
-    Tween* t = &tweens.tweens[tweens.n_tweens++];
-    *t = tween;
-    buf_copy(t->to, to, t->count * sizeof(f32));
+void tween_add(Tweens* t, Tween tween, f32* to) {
+    if (t->n_tweens >= MAX_TWEENS) return;
+    Tween* new = &t->tweens[t->n_tweens++];
+    *new = tween;
+    buf_copy(new->to, to, new->count * sizeof(f32));
 }
 
-#define tween(handle, field, to_, duration_, ease_, ...) do {\
+#define tween_game(handle, field, to_, duration_, ease_, ...) do {\
     typeof(((Entity*)0)->field) to__ = to_;\
-    tween_add((Tween){\
+    tween_add(&tweens.game, (Tween){\
+        .target = (handle), .offset = offsetof(Entity, field), .count = sizeof(((Entity*)0)->field) / sizeof(f32), .duration = (duration_), .ease = (ease_),\
+        __VA_ARGS__ \
+    }, (f32*)&to__);\
+} while (0)
+
+#define tween_sim(handle, field, to_, duration_, ease_, ...) do {\
+    typeof(((Entity*)0)->field) to__ = to_;\
+    tween_add(&tweens.sim, (Tween){\
         .target = (handle), .offset = offsetof(Entity, field), .count = sizeof(((Entity*)0)->field) / sizeof(f32), .duration = (duration_), .ease = (ease_),\
         __VA_ARGS__ \
     }, (f32*)&to__);\
