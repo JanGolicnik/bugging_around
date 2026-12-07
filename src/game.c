@@ -240,9 +240,12 @@ void game_tick_playing(void)
 {
     game_tick_ui();
 
-    for (game.playing.tick_accum += timer.game.dt; game.playing.tick_accum > SIM_DT; game.playing.tick_accum -= SIM_DT)
+    game.playing.tick_accum += timer.game.dt;
+    i32 n_ticks = min(100, game.playing.tick_accum / SIM_DT);
+    while (n_ticks-- > 0)
     {
         sim_tick(game.playing.input);
+        game.playing.tick_accum -= SIM_DT;
     }
 }
 

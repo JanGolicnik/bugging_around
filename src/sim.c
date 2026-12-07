@@ -425,20 +425,8 @@ void sim_tick(SimInput input)
 
     if (sim.enemy_hits >= 10)
     {
-        {
-            EntityHandle dead[16];
-            u32 n_dead = 0;
-            EntityIter iter = { .include = CT_Link };
-            while (scene_next_entity(sim.scene, &iter)) dead[n_dead++] = iter.handle;
-            for (u32 i = 0; i < n_dead; i++) scene_delete_entity(sim.scene, dead[i]);
-        }
-        {
-            EntityHandle dead[100];
-            u32 n_dead = 0;
-            EntityIter iter = { .include = CT_Bullet };
-            while (scene_next_entity(sim.scene, &iter)) dead[n_dead++] = iter.handle;
-            for (u32 i = 0; i < n_dead; i++) scene_delete_entity(sim.scene, dead[i]);
-        }
+        EntityIter iter = { .include = CT_Link | CT_Link };
+        while (scene_next_entity(sim.scene, &iter)) scene_delete_entity(sim.scene, iter.handle);
         scene_delete_entity(sim.scene, sim.enemy);
 
         sim.enemy = (EntityHandle){ 0 };
