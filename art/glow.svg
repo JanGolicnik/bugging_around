@@ -1,0 +1,17 @@
+<svg width="483" height="477" viewBox="0 0 483 477" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="glow">
+<g id="glow_2" filter="url(#filter0_f_142_1589)">
+<path d="M288.902 50.4011L296.306 191.69L432.968 228.309L300.883 279.012L308.287 420.301L219.249 310.348L87.1632 361.051L164.22 242.393L75.1822 132.44L211.844 169.059L288.902 50.4011Z" fill="#FFF693" fill-opacity="0.87"/>
+</g>
+<g id="origin">
+<circle id="_origin" cx="239" cy="239" r="4" fill="#D9D9D9"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_f_142_1589" x="25.1821" y="0.401123" width="457.786" height="469.9" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feGaussianBlur stdDeviation="25" result="effect1_foregroundBlur_142_1589"/>
+</filter>
+</defs>
+</svg>

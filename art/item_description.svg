@@ -1,0 +1,22 @@
+<svg width="324" height="293" viewBox="0 0 324 293" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="item_description">
+<g id="Rectangle 22" filter="url(#filter0_d_107_761)">
+<path d="M42.9999 42C49.4998 35.5 280.5 33 285 42C289.5 51 289.5 241.5 285 248C280.5 254.5 48.4999 253.5 42.9999 248C37.4999 242.5 36.5 48.5 42.9999 42Z" fill="#FFF265"/>
+</g>
+<rect id="Rectangle 23" x="247.82" width="102" height="31" transform="rotate(42.1925 247.82 0)" fill="#C5FFFF" fill-opacity="0.75"/>
+<rect id="Rectangle 24" x="20.8203" y="201" width="102" height="31" transform="rotate(42.1925 20.8203 201)" fill="#C5FFFF" fill-opacity="0.75"/>
+<path id="Rectangle 28" d="M313.99 72.9441C314.398 74.1382 316.898 73.6382 317.898 71.6382C318.898 69.6381 317.898 65.6381 316.898 64.6382C315.898 63.6382 313.898 62.6382 313.248 63.8603C312.888 64.5383 313.224 65.2826 313.627 66.1726C313.95 66.8869 314.316 67.6951 314.398 68.6382C314.492 69.7194 314.283 70.5023 314.105 71.1664C313.932 71.8169 313.788 72.3532 313.99 72.9441Z" fill-rule="evenodd" clip-rule="evenodd" fill="white"/>
+</g>
+<defs>
+<filter id="filter0_d_107_761" x="37.4922" y="35.1501" width="257.883" height="224.358" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dx="3" dy="3"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="out"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.25 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_107_761"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_107_761" result="shape"/>
+</filter>
+</defs>
+</svg>

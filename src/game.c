@@ -1,3 +1,4 @@
+#include "atlas.h"
 #define BUGGIN_GAME
 #include "base.c"
 
@@ -50,6 +51,7 @@ struct {
         EntityHandle root;
         EntityHandle sim;
         EntityHandle stump;
+        EntityHandle upgrades;
         f32 tick_accum;
         SimInput input;
 
@@ -100,6 +102,7 @@ void game_tick_ui(void)
     Entity* pad = scene_get_entity(game.scene, game.playing.dpad.pad);
     if (is_finger_down_at(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.playing.dpad.finger))
     {
+        finger_consume(game.playing.dpad.finger);
         pad->world.pos = finger_pos(game.playing.dpad.finger);
         entity_apply_world(pad);
         if (vec2_norm(pad->local.pos) > dpad_radius)
@@ -168,13 +171,6 @@ void game_playing_set_state(PlayingState state)
             if (game.playing.sim.valid) scene_delete_entity(game.scene, game.playing.sim);
             game.playing.sim = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
 
-            game.playing.player = (Loadout)
-            {
-                .bug = BugType_Stinkbug,
-                .weapons[0] = WeaponType_Cannon1,
-                .weapons[1] = WeaponType_Cannon1,
-            };
-
             game.playing.enemy = (Loadout)
             {
                 .bug = BugType_Ladybug,
@@ -190,10 +186,16 @@ void game_playing_set_state(PlayingState state)
                 entity_apply_world(root);
             }
             tween_game(game.playing.root, world.pos, VEC2_ZERO, 2.0f, EASE_OUT, Tween_World);
+
+            tween_game(game.playing.dpad.root, local.pos, vec2_adds(vec2_scale(sprite_size(SPRITE_DPAD_BG), 0.5f), 50.0f), 2.0f, EASE_OUT, Tween_Local);
+
             game.playing.start_timer = 3.0f;
         } break;
         case PlayingState_Picking: {
+            tween_game(game.playing.dpad.root, local.pos.x, -draw_width(), 2.0f, EASE_IN, Tween_Local);
             tween_game(game.playing.root, world.pos, ((vec2s){{ 0.0f, draw_height() }}), 2.0f, EASE_IN, Tween_World);
+
+            tween_game(game.playing.upgrades, local.pos.y, 500, 2.0f, EASE_OUT, Tween_Local);
         } break;
         case PlayingState_Battle: {
             game.playing.tick_accum = 0.0f;
@@ -208,38 +210,56 @@ void game_init_playing(void)
 
     game.playing.root = scene_create_entity(game.scene, CT_Transform, .name = str("playing"), .parent = game.anchors[Anchor_mm]);
 
-    game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
-        .parent = game.playing.root,
-        .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
-    );
-
-    for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
     {
-        SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
-        if (t->tag != SpriteTag_leg) continue;
-        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
-            .parent = game.playing.stump,
-            .sprite.id = SPRITE_STUMP_LEG,
-            .local.pos = t->pos,
-            .local.rot = t->rot,
-            .sprite.layer = Layer_Background1
+        game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
+            .parent = game.playing.root,
+            .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
+        );
+
+        for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
+        {
+            SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
+            if (t->tag != SpriteTag_leg) continue;
+            scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
+                .parent = game.playing.stump,
+                .sprite.id = SPRITE_STUMP_LEG,
+                .local.pos = t->pos,
+                .local.rot = t->rot,
+                .sprite.layer = Layer_Background1
+            );
+        }
+    }
+
+    {
+        game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
+            .parent = game.anchors[Anchor_lb],
+            .sprite.layer = Layer_Ui
+        );
+
+        game.playing.dpad.bg = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_bg"),
+            .parent = game.playing.dpad.root,
+            .sprite.id = SPRITE_DPAD_BG
+        );
+        game.playing.dpad.pad = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_pad"),
+            .parent = game.playing.dpad.root,
+            .sprite.id = SPRITE_DPAD_PAD
         );
     }
 
-    game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
-        .parent = game.anchors[Anchor_lb],
-        .local.pos = vec2_adds(vec2_scale(sprite_size(SPRITE_DPAD_BG), 0.5f), 50.0f),
-        .sprite.layer = Layer_Ui
+    game.playing.upgrades = scene_create_entity(game.scene, CT_Transform, .name = str("upgrades"), .parent = game.anchors[Anchor_mb],
+        .local.pos.y = -draw_height() - 500,
+        .local.scale = VEC2_ONE
     );
 
-    game.playing.dpad.bg = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_bg"),
-        .parent = game.playing.dpad.root,
-        .sprite.id = SPRITE_DPAD_BG
-    );
-    game.playing.dpad.pad = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_pad"),
-        .parent = game.playing.dpad.root,
-        .sprite.id = SPRITE_DPAD_PAD
-    );
+    for (i32 i = -1; i <= 1; i++)
+    {
+        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade"), .parent = game.playing.upgrades,
+            .sprite.id = SPRITE_ITEMBOX,
+            .local.pos.x = i * 350
+        );
+    }
+
+    game.playing.player = (Loadout) { .bug = BugType_Stinkbug };
 
     game_playing_set_state(PlayingState_Starting);
 }
@@ -274,17 +294,27 @@ void game_tick_playing(void)
 
         case PlayingState_Picking:
         {
-            if (is_any_finger_pressed()) game_playing_set_state(PlayingState_Starting);
+            if (is_any_finger_pressed())
+            {
+                tween_game(game.playing.upgrades, world.pos.y, -draw_height(), 2.0f, EASE_OUT, Tween_World);
+                game_playing_set_state(PlayingState_Starting);
+            }
         } break;
 
         case PlayingState_Battle:
         {
             game.playing.tick_accum = min(game.playing.tick_accum + timer.game.dt, 10 * SIM_DT);
+            u32 n_ticks = is_any_finger_down() ? 10 : 1;
             while (game.playing.tick_accum >= SIM_DT) {
                 game.playing.tick_accum -= SIM_DT;
+                SimTickResult res = 0;
+                for (u32 i = 0; i < n_ticks; i++)
+                {
+                    res = sim_tick(game.playing.input);
+                    if (res != SimTickResult_None) break;
+                }
 
-                SimTickResult res = sim_tick(game.playing.input);
-                if (res == SimTickResult_Win || res == SimTickResult_Lose)
+                if (res != SimTickResult_None)
                 {
                     game_playing_set_state(PlayingState_Picking);
                     break;
@@ -412,6 +442,8 @@ bool game_init(void)
     array_for_each_i(_anchors, i) {
         game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
     }
+
+    upgrades_load(game.mem.stable);
 
     // game_init_loading();
     game_init_playing();

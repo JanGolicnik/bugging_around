@@ -83,7 +83,7 @@ void draw_load_sprites(void)
         str path = mrw_format(draw._mem.frame, "./res/atlas/atlas_{}.png\0", i);
         u8Slice buf = read_file(path.start, draw._mem.frame);
         i32 w, h, c;
-        stbi_uc* img = stbi_load_from_memory(buf.start, slice_size(buf), &w, &h, &c, 4);
+        stbi_uc* img = stbi_load_from_memory((u8*)buf.start, slice_size(buf), &w, &h, &c, 4);
         reni_texture_write_layer(draw.reni, draw.atlas.tex, (u8Slice)slice_to((u8*)img, w * h * 4), i);
         stbi_image_free(img);
     }

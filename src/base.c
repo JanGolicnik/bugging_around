@@ -16,6 +16,7 @@
 #include <stb_truetype.h>
 
 #include <marrow/marrow.h>
+#include <marrow/json.h>
 
 #define RENI_BACKEND_SDL3
 #define RENI_IMPLEMENTATION

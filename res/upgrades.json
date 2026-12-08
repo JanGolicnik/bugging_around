@@ -1,0 +1,19 @@
+[
+    {
+        "name": "upgrade1",
+        "mul": { "fire_rate": 1 }
+    },
+    {
+        "name": "upgrade2",
+        "mul": { "fire_rate": 10 }
+    },
+    {
+        "name": "upgrade3",
+        "add": { "armor": -1 },
+        "trigger": {
+            "type": "OnFire",
+            "mul": { "fire_rate": 0.1 }
+        },
+        "max_stacks": 10
+    }
+]

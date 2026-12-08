@@ -1,5 +1,8 @@
+#define BUGGIN_STATS
+#include "base.c"
+
 #define MAX_WEAPONS 8
-#define MAX_UPGRADES 64
+#define MAX_UPGRADES 256
 
 #define XStats X(fire_rate) X(damage) X(max_hp) X(armor)
 
@@ -21,14 +24,25 @@ STRUCT(Stats)
 };
 #undef X
 
-ENUM(UpgradeTrigger, u8)
-{
-    UpgradeTrigger_None,
-    UpgradeTrigger_OnFire,
-    UpgradeTrigger_OnHit,
-    UpgradeTrigger_OnKill,
-    UpgradeTrigger_OnDamaged,
-};
+#define XUpgradeTriggers X(None) X(OnFire) X(OnHit) X(OnWin) X(OnLose) X(OnDamaged)
+
+#define X(name) UpgradeTrigger_##name,
+ENUM(UpgradeTrigger, u8) { XUpgradeTriggers UpgradeTrigger_Count };
+#undef X
+
+#define X(name) sstr(#name),
+static str _upgrade_trigger_names[UpgradeTrigger_Count] = { XUpgradeTriggers };
+#undef X
+
+#define XUpgradeKeys X(name) X(add) X(mul) X(trigger) X(max_stacks) X(type)
+
+#define X(k) _UpgradeKey_##k,
+ENUM(_UpgradeKey, u8) { XUpgradeKeys _UpgradeKey_Count };
+#undef X
+
+#define X(k) sstr(#k),
+static str _upgrade_key_names[_UpgradeKey_Count] = { XUpgradeKeys };
+#undef X
 
 STRUCT(UpgradeInfo)
 {
@@ -44,16 +58,8 @@ STRUCT(UpgradeInfo)
 };
 
 typedef u32 UpgradeInfoId;
-UpgradeInfo upgrades[] = {
-    {
-        .name = sstr("upgrade1"),
-        .mul.fire_rate = 1,
-    },
-    {
-        .name = sstr("upgrade2"),
-        .mul.fire_rate = 10,
-    }
-};
+UpgradeInfo upgrades[MAX_UPGRADES] = { 0 };
+u32 n_upgrades = 0;
 
 ENUM(BugType, u8)
 {
@@ -116,3 +122,60 @@ STRUCT(Loadout)
     u32 n_upgrades;
     WeaponType weapons[MAX_WEAPONS];
 };
+
+u32 _name_index(str s, str* names, u32 count)
+{
+    u32 i = 0;
+    while (i < count && str_cmp(s, names[i]) != 0) i++;
+    return i;
+}
+
+f32 _json_f32(JsonValue v)
+{
+    return v.type == JSON_FLOAT ? v.decimal : (f32)v.integer;
+}
+
+void _upgrade_parse_stats(JsonObject obj, Stats* out)
+{
+    for (JsonObject c = json_first(obj); c.val.type; c = json_next(c))
+    {
+        out->v[_name_index(c.label, _stat_names, Stat_Count)] = _json_f32(c.val);
+    }
+}
+
+void _upgrade_parse_trigger(JsonObject obj, UpgradeInfo* u)
+{
+    for (JsonObject c = json_first(obj); c.val.type; c = json_next(c))
+    {
+        switch (_name_index(c.label, _upgrade_key_names, _UpgradeKey_Count))
+        {
+            case _UpgradeKey_type: u->trigger.type = (UpgradeTrigger)_name_index(c.val.string, _upgrade_trigger_names, UpgradeTrigger_Count); break;
+            case _UpgradeKey_add: _upgrade_parse_stats(c, &u->trigger.add); break;
+            case _UpgradeKey_mul: _upgrade_parse_stats(c, &u->trigger.mul); break;
+            default: break;
+        }
+    }
+}
+
+void upgrades_load(Allocator* a)
+{
+    u8Slice file = read_file("./res/upgrades.json", a);
+    str json = slice((char*)file.start, (char*)file.end);
+    JsonObject root = json_parse(json);
+    for (JsonObject e = json_first(root); e.val.type; e = json_next(e))
+    {
+        UpgradeInfo* info = &upgrades[n_upgrades++];
+        for (JsonObject c = json_first(e); c.val.type; c = json_next(c))
+        {
+            switch (_name_index(c.label, _upgrade_key_names, _UpgradeKey_Count))
+            {
+                case _UpgradeKey_name:       info->name = c.val.string; break;
+                case _UpgradeKey_add:        _upgrade_parse_stats(c, &info->add); break;
+                case _UpgradeKey_mul:        _upgrade_parse_stats(c, &info->mul); break;
+                case _UpgradeKey_trigger:    _upgrade_parse_trigger(c, info); break;
+                case _UpgradeKey_max_stacks: info->max_stacks = (u32)c.val.integer; break;
+                default: break;
+            }
+        }
+    }
+}
