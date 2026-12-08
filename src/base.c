@@ -76,6 +76,7 @@ static f32 vec2_angle(vec2s v)
 }
 
 #define vec2_len vec2_norm
+#define vec2_len2 vec2_norm2
 
 #include "atlas.h"
 
@@ -103,12 +104,16 @@ static f32 vec2_angle(vec2s v)
 #ifndef BUGGIN_DRAW
 #include "draw.c"
 
+#ifndef BUGGIN_STATS
+#include "stats.c"
+
 #ifndef BUGGIN_SIM
 #include "sim.c"
 
 #ifndef BUGGIN_GAME
 #include "game.c"
 
+#endif
 #endif
 #endif
 #endif

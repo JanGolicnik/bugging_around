@@ -267,7 +267,7 @@ static void write_header(SpriteSlice sprites, i32 pages, cstr dir) {
     for (u32 i = 0; i < n_names; i++) printfb(f, "    SpriteTag{},\n", names[i]);
     printfb(f, "    SpriteTag_Count\n} SpriteTag;\n\n");
 
-    printfb(f, "typedef enum %{ SPRITE_NONE, \n");
+    printfb(f, "typedef enum %{ SPRITE_NONE = -1, \n");
     slice_for_each(sprites, s, Sprite) printfb(f, "    SPRITE_{},\n", s->ident);
     printfb(f, "    SPRITE_COUNT\n} SpriteId;\n\n");
 

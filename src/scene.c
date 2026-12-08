@@ -126,9 +126,9 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
 
     if (entity_has(entity, CT_Transform))
     {
-        if (vec2_norm2(entity->world.scale) == 0.0f)
+        if (vec2_len2(entity->world.scale) == 0.0f)
         {
-            if (vec2_norm2(entity->local.scale) == 0.0f) entity->local.scale = VEC2_ONE;
+            if (vec2_len2(entity->local.scale) == 0.0f) entity->local.scale = VEC2_ONE;
             entity_apply_local(entity);
         }
         else

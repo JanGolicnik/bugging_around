@@ -1,126 +1,7 @@
-#include "atlas.h"
 #define BUGGIN_SIM
 #include "base.c"
 
 #define MAX_COLLISIONS 1024
-#define MAX_WEAPONS 8
-#define MAX_UPGRADES 64
-
-#define XStats X(fire_rate) X(damage) X(max_hp) X(armor)
-
-#define X(name) Stat_##name,
-ENUM(Stat, u8) { XStats Stat_Count };
-#undef X
-
-#define X(name) sstr(#name),
-str _stat_names[Stat_Count] = { XStats };
-#undef X
-
-#define X(name) f32 name;
-STRUCT(Stats)
-{
-    union {
-        struct { XStats };
-        f32 v[Stat_Count];
-    };
-};
-#undef X
-
-ENUM(UpgradeTrigger, u8)
-{
-    UpgradeTrigger_None,
-    UpgradeTrigger_OnFire,
-    UpgradeTrigger_OnHit,
-    UpgradeTrigger_OnKill,
-    UpgradeTrigger_OnDamaged,
-};
-
-STRUCT(UpgradeInfo)
-{
-    str name;
-    Stats add;
-    Stats mul;
-    struct {
-        UpgradeTrigger type;
-        Stats add;
-        Stats mul;
-    } trigger;
-    u32 max_stacks;
-};
-
-typedef u32 UpgradeInfoId;
-UpgradeInfo upgrades[] = {
-    {
-        .name = sstr("upgrade1"),
-        .mul.fire_rate = 1,
-    },
-    {
-        .name = sstr("upgrade2"),
-        .mul.fire_rate = 10,
-    }
-};
-
-ENUM(BugType, u8)
-{
-    BugType_Stinkbug,
-    BugType_Ladybug,
-    BugType_Centipede,
-    BugType_Count,
-};
-STRUCT(BugInfo)
-{
-    Stats base;
-    u32 n_weapon_slots;
-    SpriteId body;
-    SpriteId leg;
-    struct {
-        SpriteId small;
-        SpriteId big;
-        SpriteId medium;
-        SpriteId tail;
-    } spine;
-};
-BugInfo bugs[BugType_Count] = {
-    [BugType_Stinkbug]  = {
-        .base = { .max_hp = 100.0f },
-        .body = SPRITE_STINKBUG, .leg = SPRITE_STINKBUG_LEG
-    },
-    [BugType_Ladybug]   = {
-        .base = { .max_hp = 100.0f },
-        .body = SPRITE_LADYBUG, .leg = SPRITE_LADYBUG_LEG
-    },
-    [BugType_Centipede] = {
-        .base = { .max_hp = 100.0f },
-        .body = SPRITE_CENTIPEDE, .leg = SPRITE_CENTIPEDE_LEG,
-        .spine = { SPRITE_CENTIPEDE_BODY_SMALL, SPRITE_CENTIPEDE_BODY_BIG, SPRITE_CENTIPEDE_BODY_MEDIUM, SPRITE_CENTIPEDE_TAIL }
-    },
-};
-
-ENUM(WeaponType, u8)
-{
-    WeaponType_None = 0,
-    WeaponType_Cannon1,
-    WeaponType_Cannon2,
-    WeaponType_Count,
-};
-STRUCT(WeaponInfo)
-{
-    Stats base;
-    SpriteId sprite;
-    SpriteId barrel;
-};
-WeaponInfo weapons[WeaponType_Count] = {
-    [WeaponType_Cannon1] = { .base = { .fire_rate = 1.0f, .damage = 3.0f }, .sprite = SPRITE_CANNON1, .barrel = SPRITE_CANNON1_BARREL },
-    [WeaponType_Cannon2] = { .base = { .fire_rate = 2.0f, .damage = 1.5f  }, .sprite = SPRITE_CANNON2, .barrel = SPRITE_CANNON2_BARREL },
-};
-
-STRUCT(Loadout)
-{
-    BugType bug;
-    UpgradeInfoId upgrades[MAX_UPGRADES];
-    u32 n_upgrades;
-    WeaponType weapons[MAX_WEAPONS];
-};
 
 STRUCT(Bug)
 {
@@ -399,151 +280,80 @@ void sim_spawn_weapons(Bug* bug, EntityHandle body, SpriteId body_sprite)
     }
 }
 
-EntityHandle sim_spawn_stinkbug(Bug* bug)
-{
-}
-
-EntityHandle sim_spawn_ladybug(Bug* bug)
-{
-    EntityHandle h = scene_create_entity(sim.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("ladybug"),
-        .parent = sim.root,
-        .self_owned = true,
-        .collision = collision_from_sprite(SPRITE_LADYBUG, CollisionGroup_Bug),
-    );
-    EntityHandle body = scene_create_entity(sim.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-        .parent = h,
-        .sprite.id = SPRITE_LADYBUG,
-        .sprite.layer = Layer_BugsBodies
-    );
-    for (u32 i = 0; i < sprites[SPRITE_LADYBUG].n_tags; i++)
-    {
-        const SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_LADYBUG].tags_i + i];
-        if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-        EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
-            .parent = body,
-            .local.pos = t->pos,
-            .local.rot = t->rot,
-            .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
-        );
-        scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
-            .parent = joint,
-            .sprite.id = SPRITE_LADYBUG_LEG,
-            .sprite.layer = Layer_BugsLegs,
-        );
-    }
-    sim_spawn_weapons(bug, body, SPRITE_LADYBUG);
-    return h;
-}
-
-EntityHandle sim_spawn_centipede(Bug* bug)
-{
-    EntityHandle h = scene_create_entity(sim.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("centipede"),
-        .parent = sim.root,
-        .self_owned = true,
-        .collision = collision_from_sprite(SPRITE_CENTIPEDE, CollisionGroup_Bug)
-    );
-    EntityHandle head = scene_create_entity(sim.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-        .parent = h,
-        .sprite.id = SPRITE_CENTIPEDE,
-        .sprite.layer = Layer_BugsHead,
-    );
-
-    sim_spawn_weapons(bug, head, SPRITE_CENTIPEDE);
-    return h;
-}
-
 Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
 {
-    Bug bug = { .loadout = loadout };
     BugInfo* info = &bugs[loadout.bug];
+    Bug bug = { .loadout = loadout };
+    bug.entity = scene_create_entity(sim.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("stinkbug"),
+        .parent = sim.root, .self_owned = true,
+        .world = { .pos = pos, .rot = rot, .scale = VEC2_ONE },
+        .collision = collision_from_sprite(info->body, CollisionGroup_Bug),
+    );
+
+    EntityHandle body = scene_create_entity(sim.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
+        .parent = bug.entity,
+        .sprite = { .id = info->body, .layer = Layer_BugsBodies }
+    );
+
+    u32 n_segments = 0;
+    EntityHandle segments[10] = { 0 };
+    SpriteInfo* body_info = &sprites[info->body];
+    for (u32 i = 0; i < body_info->n_tags; i++)
     {
-        bug.entity = scene_create_entity(sim.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("stinkbug"),
-            .parent = sim.root, .self_owned = true,
-            .collision = collision_from_sprite(info->body, CollisionGroup_Bug),
-        );
-        EntityHandle body = scene_create_entity(sim.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
-            .parent = bug.entity,
-            .sprite = { .id = info->body, .layer = Layer_BugsBodies }
-        );
-
-        u32 n_segments = 0;
-        EntityHandle segments[10] = { 0 };
-
-        SpriteInfo* body_info = &sprites[info->body];
-        for (u32 i = 0; i < body_info->n_tags; i++)
+        SpriteTagInfo* t = &sprite_tags[body_info->tags_i + i];
+        if (t->tag == SpriteTag_leg_left || t->tag == SpriteTag_leg_right) {
+            EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
+                .parent = body,
+                .local = { .pos = t->pos, .rot = t->rot, .scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }} }
+            );
+            scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
+                .parent = joint,
+                .sprite.id = info->leg,
+                .sprite.layer = Layer_BugsLegs,
+            );
+        }
+        if (t->tag == SpriteTag_spine_small || t->tag == SpriteTag_spine_big || t->tag == SpriteTag_spine_medium || t->tag == SpriteTag_spine_tail)
         {
-            SpriteTagInfo* t = &sprite_tags[body_info->tags_i + i];
-            if (t->tag == SpriteTag_leg_left || t->tag == SpriteTag_leg_right) {
+            SpriteId sprite = info->spine.small;
+            switch(t->tag) {
+                case SpriteTag_spine_big: sprite = info->spine.big; break;
+                case SpriteTag_spine_medium: sprite = info->spine.medium; break;
+                case SpriteTag_spine_tail: sprite = info->spine.tail; break;
+                default: break;
+            }
+
+            EntityHandle body = segments[n_segments++] =
+                scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
+                    .parent = sim.root, .owner = bug.entity,
+                    .sprite = { .id = sprite, .layer = Layer_BugsBodies }
+                );
+
+            for (u32 j = 0; j < sprites[sprite].n_tags; j++)
+            {
+                const SpriteTagInfo* t = &sprite_tags[sprites[sprite].tags_i + j];
+                if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
                 EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
                     .parent = body,
                     .local = { .pos = t->pos, .rot = t->rot, .scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }} }
                 );
                 scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
                     .parent = joint,
-                    .sprite.id = info->leg,
-                    .sprite.layer = Layer_BugsLegs,
+                    .sprite = { .id = info->leg, .layer = Layer_BugsLegs }
                 );
             }
-            if (t->tag == SpriteTag_spine_small || t->tag == SpriteTag_spine_big || t->tag == SpriteTag_spine_medium || t->tag == SpriteTag_spine_tail)
-            {
-                SpriteId sprite = 0;
-                switch(t->tag) {
-                    case SpriteTag_spine_small: sprite = SPRITE_CENTIPEDE_BODY_SMALL; break;
-                    case SpriteTag_spine_big: sprite = SPRITE_CENTIPEDE_BODY_BIG; break;
-                    case SpriteTag_spine_medium: sprite = SPRITE_CENTIPEDE_BODY_MEDIUM; break;
-                    case SpriteTag_spine_tail: sprite = SPRITE_CENTIPEDE_TAIL; break;
-                }
-
-                EntityHandle body = segments[n_segments++] =
-                    scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
-                        .parent = sim.root, .owner = h,
-                        .sprite = { .id = sprite, .layer = Layer_BugsBodies }
-                    );
-            }
-
-                for (u32 j = 0; j < sprites[sprite].n_tags; j++)
-                {
-                    const SpriteTagInfo* t = &sprite_tags[sprites[sprite].tags_i + j];
-                    if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-                    EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
-                        .parent = body,
-                        .local.pos = t->pos,
-                        .local.rot = t->rot,
-                        .local.scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }}
-                    );
-                    scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
-                        .parent = joint,
-                        .sprite.id = SPRITE_CENTIPEDE_LEG,
-                        .sprite.layer = Layer_BugsLegs,
-                    );
-                }
-            }
         }
-
-        for (u32 i = 0; i < n_segments; i++)
-        {
-            Entity* e = scene_get_entity(sim.scene, segments[i]);
-            e->link.follow = i == (n_segments - 1) ? h : segments[i + 1];
-            Entity* follow = scene_get_entity(sim.scene, e->link.follow);
-            e->link.dist = vec2_norm(sprite_get_tag(follow->sprite.id, SpriteTag_follow)->pos) * 0.85f;
-            e->collision = collision_from_sprite(e->sprite.id, CollisionGroup_Bug);
-        }
-        sim_spawn_weapons(bug, body, info->body);
     }
 
-    switch(loadout.bug)
+    for (u32 i = 0; i < n_segments; i++)
     {
-        case BugType_Stinkbug: bug.entity = sim_spawn_stinkbug(&bug); break;
-        case BugType_Ladybug: bug.entity = sim_spawn_ladybug(&bug); break;
-        case BugType_Centipede: bug.entity = sim_spawn_centipede(&bug); break;
-        default: break;
+        Entity* e = scene_get_entity(sim.scene, segments[i]);
+        e->link.follow = i == (n_segments - 1) ? bug.entity : segments[i + 1];
+        Entity* follow = scene_get_entity(sim.scene, e->link.follow);
+        e->link.dist = vec2_norm(sprite_get_tag(follow->sprite.id, SpriteTag_follow)->pos) * 0.85f;
+        e->collision = collision_from_sprite(e->sprite.id, CollisionGroup_Bug);
     }
 
-    Entity* e = scene_get_entity(sim.scene, bug.entity);
-    e->world.pos = pos;
-    e->world.rot = rot;
-    entity_apply_world(e);
-
+    sim_spawn_weapons(&bug, body, info->body);
     bug_recalculate(&bug);
     bug.hp = bug.stats.max_hp;
     return bug;
@@ -572,7 +382,7 @@ void sim_tick_collisions(void)
 
             f32 radius = ca->radius + cb->radius;
             vec2s aTob = vec2_sub(b_pos, a_pos);
-            f32 dist2 = vec2_norm2(aTob);
+            f32 dist2 = vec2_len2(aTob);
             if (dist2 >= radius * radius) continue;
 
             f32 dist = sqrtf(dist2);
@@ -637,7 +447,7 @@ void sim_tick_collisions(void)
 
             f32 radius = arena_radius - ca->radius;
             vec2s to = vec2_sub(arena_pos, pos);
-            f32 dist2 = vec2_norm2(to);
+            f32 dist2 = vec2_len2(to);
             if (dist2 < radius * radius) continue;
 
             f32 dist = sqrtf(dist2);

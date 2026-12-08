@@ -210,8 +210,7 @@ void game_init_playing(void)
 
     game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
         .parent = game.playing.root,
-        .sprite.id = SPRITE_STUMP,
-        .sprite.layer = Layer_Background2
+        .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
     );
 
     for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
