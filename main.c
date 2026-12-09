@@ -4,7 +4,7 @@
 
 struct {
   bool headless;
-  Headlessheadless_config headless_config;
+  HeadlessConfig headless_config;
 } args;
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
@@ -16,9 +16,9 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
     {
         char* next = argv[i + 1];
         if (c_str_eq(argv[i], "--headless")) { args.headless = true; }
-        else if (c_str_eq(argv[i], "--ticks")) { args.headless_config.ticks = str_parse_i32(str(next)); i++; }
         else if (c_str_eq(argv[i], "--n_runs")) { args.headless_config.n_runs = str_parse_i32(str(next)); i++; }
         else if (c_str_eq(argv[i], "--seed")) { args.headless_config.seed = str_parse_i32(str(next)); i++; }
+        else if (c_str_eq(argv[i], "--output")) { args.headless_config.output = str(next); i++; }
     }
 
     bool success = true;
@@ -39,7 +39,6 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 
 SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* e)
 {
-    if (args.headless) return
     return game_on_event(e);
 }
 
@@ -52,6 +51,7 @@ SDL_AppResult SDL_AppIterate(void* appstate)
 
 void SDL_AppQuit(void* appstate, SDL_AppResult result)
 {
+    if (args.headless) return;
     draw_destroy();
     game_destroy();
 }

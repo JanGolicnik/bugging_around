@@ -72,13 +72,16 @@ typedef u32 UpgradeInfoId;
 UpgradeInfo upgrades[MAX_UPGRADES] = { 0 };
 u32 n_upgrades = 0;
 
-ENUM(BugType, u8)
-{
-    BugType_Stinkbug,
-    BugType_Ladybug,
-    BugType_Centipede,
-    BugType_Count,
-};
+#define XBugTypes X(Stinkbug) X(Ladybug) X(Centipede)
+
+#define X(name) BugType_##name,
+ENUM(BugType, u8) { XBugTypes BugType_Count };
+#undef X
+
+#define X(name) sstr(#name),
+str _bug_type_names[] =  { XBugTypes };
+#undef X
+
 STRUCT(BugInfo)
 {
     Stats base;
@@ -108,13 +111,16 @@ BugInfo bugs[BugType_Count] = {
     },
 };
 
-ENUM(WeaponType, u8)
-{
-    WeaponType_None = 0,
-    WeaponType_Cannon1,
-    WeaponType_Cannon2,
-    WeaponType_Count,
-};
+#define XWeaponTypes X(None) X(Cannon1) X(Cannon2)
+
+#define X(name) WeaponType_##name,
+ENUM(WeaponType, u8) { XWeaponTypes WeaponType_Count };
+#undef X
+
+#define X(name) sstr(#name),
+str _weapon_type_names[] = { XWeaponTypes };
+#undef X
+
 STRUCT(WeaponInfo)
 {
     Stats base;

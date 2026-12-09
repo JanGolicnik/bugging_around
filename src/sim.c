@@ -3,6 +3,9 @@
 
 #define MAX_COLLISIONS 1024
 
+#define SIM_TICK_RATE 60
+#define SIM_DT (1.0f / (f32)SIM_TICK_RATE)
+
 STRUCT(Bug)
 {
     Loadout loadout;
@@ -37,8 +40,12 @@ STRUCT(Collision)
 
 STRUCT(Sim) {
     Scene* scene;
+    u64 ticks;
+    f32 time;
     SimInput input;
-    mrw_rng rng;
+    mrw_rng* rng;
+
+    bool skip_ai;
 
     EntityHandle root;
     EntityHandle arena;
@@ -133,11 +140,11 @@ void sim_tick_turrets(Sim* sim)
             e->world.rot = atan2(dir.y, dir.x);
             entity_apply_world(e);
 
-            if (timer.sim.time < bug->weapons[i].next_shot_at) continue;
+            if (sim->time < bug->weapons[i].next_shot_at) continue;
 
             f32 interval = 1.0f / bug->weapons[i].stats.fire_rate;
             f32 next = bug->weapons[i].next_shot_at + interval;
-            bug->weapons[i].next_shot_at = next > timer.sim.time ? next : timer.sim.time + interval;
+            bug->weapons[i].next_shot_at = next > sim->time ? next : sim->time + interval;
 
             EntityHandle barrel_h = bug->weapons[i].barrels[bug->weapons[i].barrel_i++ % bug->weapons[i].n_barrels];
             Entity* barrel = scene_get_entity(sim->scene, barrel_h);
@@ -165,9 +172,12 @@ void sim_tick_turrets(Sim* sim)
             Entity* e = iter.entity;
             e->world.pos = vec2_add(e->world.pos, vec2_scale(vec2_rotate(VEC2_Y, e->world.rot), -SIM_DT * 1000));
             entity_apply_world(e);
-            if ((fabsf(e->world.pos.x) > draw_width() || fabsf(e->world.pos.y) > draw_height()))
+            if (!sim->skip_ai)
             {
-                scene_delete_entity(sim->scene, iter.handle);
+                if ((fabsf(e->world.pos.x) > draw_width() || fabsf(e->world.pos.y) > draw_height()))
+                {
+                    scene_delete_entity(sim->scene, iter.handle);
+                }
             }
         }
     }
@@ -206,7 +216,7 @@ void sim_tick_bugs(Sim* sim)
             e->world.pos = vec2_add(e->world.pos, vec2_scale(dir, 200.0f * SIM_DT));
             entity_apply_world(e);
 
-            sprite->local.rot = sin(timer.sim.time * 10.0f) * 0.1;
+            sprite->local.rot = sin(sim->time * 10.0f) * 0.1;
             entity_apply_local(sprite);
         }
         else
@@ -214,10 +224,10 @@ void sim_tick_bugs(Sim* sim)
             sprite->local.rot += -sprite->local.rot * (1.0f - exp(-10.0f * SIM_DT));
             entity_apply_local(sprite);
 
-            if (!player && e->bug.next_target_at < timer.sim.time)
+            if (!player && e->bug.next_target_at < sim->time)
             {
-                e->bug.target = (vec2s){{ mrw_random_f32_s(&sim->rng, -0.4f, 0.4f) * draw_width(), mrw_random_f32_s(&sim->rng, -0.3f, 0.3f) * draw_height() }};
-                e->bug.next_target_at = timer.sim.time + mrw_random_f32_s(&sim->rng, 1.0f, 5.0f);
+                e->bug.target = (vec2s){{ mrw_random_f32_s(sim->rng, -0.4f, 0.4f) * draw_width(), mrw_random_f32_s(sim->rng, -0.3f, 0.3f) * draw_height() }};
+                e->bug.next_target_at = sim->time + mrw_random_f32_s(sim->rng, 1.0f, 5.0f);
             }
         }
     }
@@ -230,7 +240,7 @@ void sim_tick_bugs(Sim* sim)
             Entity* bug = scene_get_entity(sim->scene, leg->owner);
             if (bug->bug.moving)
             {
-                leg->local.rot = sin(timer.sim.time * 30.0f) * 0.1f;
+                leg->local.rot = sin(sim->time * 30.0f) * 0.1f;
             }
             else
             {
@@ -410,7 +420,7 @@ void sim_tick_collisions(Sim* sim)
                     if (target)
                     {
                         target->hp -= a->bullet.damage * 100.0f / (100.0f + target->stats.armor);
-                        bug_trigger(shooter, UpgradeTrigger_OnHit);
+                        if (shooter) bug_trigger(shooter, UpgradeTrigger_OnHit);
                         bug_trigger(target, UpgradeTrigger_OnDamaged);
                     }
                     entity_disable(a, CT_Bullet | CT_Collision);
@@ -439,6 +449,12 @@ void sim_tick_collisions(Sim* sim)
         {
             Entity* e = iter.entity;
             CollisionC* ca = &e->collision;
+
+            if (entity_has(e, CT_Bullet) && vec2_distance(arena_pos, e->world.pos) > arena_radius)
+            {
+                scene_delete_entity(sim->scene, iter.handle);
+                continue;
+            }
 
             if (ca->fixed || !FLAG_HAS(collision_table[ca->group], BIT(CollisionGroup_Arena))) continue;
 
@@ -481,19 +497,15 @@ void sim_tick_links(Sim* sim)
     }
 }
 
-Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
+Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
 {
+    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena };
     Entity* a = scene_get_entity(scene, arena);
-    Transform player_spawnpoint = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
-    Transform enemy_spawnpoint = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
-    return (Sim) {
-        .scene = scene;
-        .rng = rng;
-        .root = root;
-        .arena = arena;
-        .player = sim_spawn_bug(player, player_spawnpoint.pos, player_spawnpoint.rot);
-        .enemy = sim_spawn_bug(enemy, enemy_spawnpoint.pos, enemy_spawnpoint.rot);
-    };
+    Transform ps = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
+    Transform es = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
+    sim.player = sim_spawn_bug(&sim, player, ps.pos, ps.rot);
+    sim.enemy  = sim_spawn_bug(&sim, enemy,  es.pos, es.rot);
+    return sim;
 }
 
 ENUM(SimTickResult, u8)
@@ -501,32 +513,27 @@ ENUM(SimTickResult, u8)
     SimTickResult_None,
     SimTickResult_Win,
     SimTickResult_Lose,
+    SimTickResult_Timeout,
 };
 
 SimTickResult sim_tick(Sim* sim, SimInput input)
 {
-    time_update_sim();
-    tweens_update(&tweens.sim, sim->scene, SIM_DT);
-
+    sim->ticks++;
+    sim->time = SIM_DT * sim->ticks;
     sim->input = input;
+    if (sim->time > 30.0f) return SimTickResult_Timeout;
+
+    tweens_update(&tweens.sim, sim->scene, SIM_DT);
 
     bug_recalculate(&sim->player);
     bug_recalculate(&sim->enemy);
 
-    sim_tick_bugs(sim);
+    if (!sim->skip_ai) sim_tick_bugs(sim);
     sim_tick_turrets(sim);
     sim_tick_links(sim);
     sim_tick_collisions(sim);
 
-    if (sim->enemy.hp <= 0.0f)
-    {
-        return SimTickResult_Win;
-    }
-
-    if (sim->player.hp <= 0.0f)
-    {
-        return SimTickResult_Lose;
-    }
-
+    if (sim->enemy.hp <= 0.0f)  return SimTickResult_Win;
+    if (sim->player.hp <= 0.0f) return SimTickResult_Lose;
     return SimTickResult_None;
 }

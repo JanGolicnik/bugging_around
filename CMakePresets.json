@@ -35,7 +35,9 @@
         "WEBGPU_BUILD_FROM_SOURCE": "ON",
         "DAWN_USE_WAYLAND": "OFF",
         "DAWN_USE_X11": "ON",
-        "SDL_X11": "ON"
+        "SDL_X11": "ON",
+        "SDL_X11_XSCRNSAVER": "OFF",
+        "SDL_X11_XTEST": "OFF"
       }
     },
     {
@@ -61,9 +63,9 @@
     { "name": "web-release", "inherits": "web",    "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" } }
   ],
   "buildPresets": [
-    { "name": "debug",       "configurePreset": "debug" },
-    { "name": "release",     "configurePreset": "release" },
-    { "name": "web-debug",   "configurePreset": "web-debug" },
-    { "name": "web-release", "configurePreset": "web-release" }
+    { "name": "debug",       "configurePreset": "debug", "targets": ["buggin"] },
+    { "name": "release",     "configurePreset": "release", "targets": ["buggin"] },
+    { "name": "web-debug",   "configurePreset": "web-debug", "targets": ["buggin"] },
+    { "name": "web-release", "configurePreset": "web-release", "targets": ["buggin"] }
   ]
 }

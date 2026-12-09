@@ -45,6 +45,7 @@ STRUCT(ActiveSound) { ma_sound sound; };
 STRUCT(ActiveSoundIter) { GENARR_ITER_ALIAS(ActiveSound, sound); };
 
 STRUCT(Audio) {
+    bool initialized;
     ma_engine engine;
     ma_sound_group layers[AudioLayer_Count];
     Sound sounds[Sound_Count];
@@ -61,6 +62,8 @@ static void ma_log_cb(void* user, ma_uint32 level, const char* msg) {
 }
 
 bool audio_init(Allocator* stable) {
+    audio.initialized = true;
+
     if (ma_engine_init(nullptr, &audio.engine) != MA_SUCCESS)
     {
         mrw_error("failed to initialize audio");
@@ -148,6 +151,7 @@ bool audio_is_ready(void) {
 
 STRUCT(AudioPlayParams) { f32 volume, pitch, pan; };
 SoundHandle audio_play_ex(SoundId id, AudioPlayParams params) {
+    if (!audio.initialized) return (SoundHandle) { 0 };
     if ((u32)id >= Sound_Count || audio.n_active_sounds >= MAX_ACTIVE_SOUNDS)
         return (SoundHandle){ 0 };
 

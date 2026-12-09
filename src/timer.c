@@ -1,9 +1,6 @@
 #define BUGGIN_TIMER
 #include "base.c"
 
-#define SIM_TICK_RATE 60
-#define SIM_DT (1.0f / (f32)SIM_TICK_RATE)
-
 struct {
     struct {
         u64 tick;
@@ -14,11 +11,6 @@ struct {
 
         f32 avg_fps;
     } game;
-
-    struct {
-        u64 tick;
-        f32 time;
-    } sim;
 } timer;
 
 void time_update_game(void)
@@ -33,10 +25,4 @@ void time_update_game(void)
         timer.game.dt_accum -= 1.0f;
     }
     timer.game.time = now;
-}
-
-void time_update_sim(void)
-{
-    timer.sim.tick++;
-    timer.sim.time = SIM_DT * timer.sim.tick;
 }
