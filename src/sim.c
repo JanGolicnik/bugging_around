@@ -35,11 +35,10 @@ STRUCT(Collision)
     f32 depth;
 };
 
-struct {
+STRUCT(Sim) {
     Scene* scene;
     SimInput input;
-    mrw_rng _rng;
-    mrw_rng* rng;
+    mrw_rng rng;
 
     EntityHandle root;
     EntityHandle arena;
@@ -49,12 +48,12 @@ struct {
 
     Collision collisions[MAX_COLLISIONS];
     u32 n_collisions;
-} sim;
+};
 
-Bug* sim_bug_from_handle(EntityHandle handle)
+Bug* sim_bug_from_handle(Sim* sim, EntityHandle handle)
 {
-    if (entity_handle_eq(handle, sim.player.entity)) return &sim.player;
-    if (entity_handle_eq(handle, sim.enemy.entity)) return &sim.enemy;
+    if (entity_handle_eq(handle, sim->player.entity)) return &sim->player;
+    if (entity_handle_eq(handle, sim->enemy.entity)) return &sim->enemy;
     return nullptr;
 }
 
@@ -116,18 +115,18 @@ void bug_trigger(Bug* bug, UpgradeTrigger type)
     bug_recalculate(bug);
 }
 
-void sim_tick_turrets(void)
+void sim_tick_turrets(Sim* sim)
 {
     for (u32 side = 0; side < 2; side++)
     {
-        Bug* bug = side == 0 ? &sim.player : &sim.enemy;
-        Bug* other = side == 0 ? &sim.enemy : &sim.player;
-        Entity* target = scene_get_entity(sim.scene, other->entity);
+        Bug* bug = side == 0 ? &sim->player : &sim->enemy;
+        Bug* other = side == 0 ? &sim->enemy : &sim->player;
+        Entity* target = scene_get_entity(sim->scene, other->entity);
         if (!target) continue;
 
         for (u32 i = 0; i < MAX_WEAPONS; i++)
         {
-            Entity* e = scene_get_entity(sim.scene, bug->weapons[i].entity);
+            Entity* e = scene_get_entity(sim->scene, bug->weapons[i].entity);
             if (!e) continue;
 
             vec2s dir = vec2_normalize(vec2_sub(target->world.pos, e->world.pos));
@@ -141,13 +140,13 @@ void sim_tick_turrets(void)
             bug->weapons[i].next_shot_at = next > timer.sim.time ? next : timer.sim.time + interval;
 
             EntityHandle barrel_h = bug->weapons[i].barrels[bug->weapons[i].barrel_i++ % bug->weapons[i].n_barrels];
-            Entity* barrel = scene_get_entity(sim.scene, barrel_h);
+            Entity* barrel = scene_get_entity(sim->scene, barrel_h);
             if (!barrel) continue;
             tween_sim(barrel_h, local.pos.x, -20.0f, interval / 4.0f, EASE_OUT_BACK, Tween_Local | Tween_Bounce, .bounce = 1);
             SpriteTagInfo* t = sprite_get_tag(barrel->sprite.id, SpriteTag_muzzle);
             Transform world = entity_local_to_world(barrel, (Transform){ .pos = t->pos, .rot = t->rot, .scale = VEC2_ONE });
-            scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Bullet | CT_Collision, .name = str("bullet"),
-                .parent = sim.root,
+            scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Bullet | CT_Collision, .name = str("bullet"),
+                .parent = sim->root,
                 .owner = barrel->owner,
                 .world = world,
                 .sprite.id = SPRITE_BULLET,
@@ -161,35 +160,35 @@ void sim_tick_turrets(void)
 
     {
         EntityIter iter = { .include = CT_Bullet };
-        while (scene_next_entity(sim.scene, &iter))
+        while (scene_next_entity(sim->scene, &iter))
         {
             Entity* e = iter.entity;
             e->world.pos = vec2_add(e->world.pos, vec2_scale(vec2_rotate(VEC2_Y, e->world.rot), -SIM_DT * 1000));
             entity_apply_world(e);
             if ((fabsf(e->world.pos.x) > draw_width() || fabsf(e->world.pos.y) > draw_height()))
             {
-                scene_delete_entity(sim.scene, iter.handle);
+                scene_delete_entity(sim->scene, iter.handle);
             }
         }
     }
 }
 
-void sim_tick_bugs(void)
+void sim_tick_bugs(Sim* sim)
 {
     const f32 Radius = 200.0f;
     EntityIter iter = { .include = CT_Bug };
-    while (scene_next_entity(sim.scene, &iter))
+    while (scene_next_entity(sim->scene, &iter))
     {
         Entity* e = iter.entity;
         Entity* sprite = entity_first_child_with(e, CT_Sprite);
-        bool player = entity_handle_eq(iter.handle, sim.player.entity);
+        bool player = entity_handle_eq(iter.handle, sim->player.entity);
 
         if (player)
         {
-            f32 strength = vec2_norm(sim.input.move);
+            f32 strength = vec2_norm(sim->input.move);
             if (strength > 0.1f)
             {
-                f32 want = vec2_angle(sim.input.move);
+                f32 want = vec2_angle(sim->input.move);
                 f32 diff = remainderf(want - e->world.rot, TAU);
                 f32 step = 1.0f * fminf(strength, 1.0f) * SIM_DT;
                 e->world.rot += fmaxf(-step, fminf(diff, step));
@@ -217,18 +216,18 @@ void sim_tick_bugs(void)
 
             if (!player && e->bug.next_target_at < timer.sim.time)
             {
-                e->bug.target = (vec2s){{ mrw_random_f32_s(sim.rng, -0.4f, 0.4f) * draw_width(), mrw_random_f32_s(sim.rng, -0.3f, 0.3f) * draw_height() }};
-                e->bug.next_target_at = timer.sim.time + mrw_random_f32_s(sim.rng, 1.0f, 5.0f);
+                e->bug.target = (vec2s){{ mrw_random_f32_s(&sim->rng, -0.4f, 0.4f) * draw_width(), mrw_random_f32_s(&sim->rng, -0.3f, 0.3f) * draw_height() }};
+                e->bug.next_target_at = timer.sim.time + mrw_random_f32_s(&sim->rng, 1.0f, 5.0f);
             }
         }
     }
 
     {
         EntityIter iter = { .include = CT_Leg };
-        while (scene_next_entity(sim.scene, &iter))
+        while (scene_next_entity(sim->scene, &iter))
         {
             Entity* leg = iter.entity;
-            Entity* bug = scene_get_entity(sim.scene, leg->owner);
+            Entity* bug = scene_get_entity(sim->scene, leg->owner);
             if (bug->bug.moving)
             {
                 leg->local.rot = sin(timer.sim.time * 30.0f) * 0.1f;
@@ -242,7 +241,7 @@ void sim_tick_bugs(void)
     }
 }
 
-void sim_spawn_weapons(Bug* bug, EntityHandle body, SpriteId body_sprite)
+void sim_spawn_weapons(Scene* scene, Bug* bug, EntityHandle body, SpriteId body_sprite)
 {
     u32 slot = 0;
     for (u32 i = 0; i < sprites[body_sprite].n_tags && slot < MAX_WEAPONS; i++)
@@ -256,7 +255,7 @@ void sim_spawn_weapons(Bug* bug, EntityHandle body, SpriteId body_sprite)
 
         WeaponInfo* w = &weapons[type];
 
-        EntityHandle turret = scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("turret"),
+        EntityHandle turret = scene_create_entity(scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("turret"),
             .parent = body,
             .local.pos = t->pos,
             .local.rot = t->rot,
@@ -268,7 +267,7 @@ void sim_spawn_weapons(Bug* bug, EntityHandle body, SpriteId body_sprite)
             SpriteTagInfo* t = &sprite_tags[sprites[w->sprite].tags_i + j];
             if (t->tag != SpriteTag_barrel) continue;
             bug->weapons[s].barrels[bug->weapons[s].n_barrels++] =
-                scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Barrel, .name = str("barrel"),
+                scene_create_entity(scene, CT_Transform | CT_Sprite | CT_Barrel, .name = str("barrel"),
                     .parent = turret,
                     .local.pos = t->pos,
                     .local.rot = t->rot,
@@ -280,17 +279,17 @@ void sim_spawn_weapons(Bug* bug, EntityHandle body, SpriteId body_sprite)
     }
 }
 
-Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
+Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
 {
     BugInfo* info = &bugs[loadout.bug];
     Bug bug = { .loadout = loadout };
-    bug.entity = scene_create_entity(sim.scene, CT_Transform | CT_Bug | CT_Collision, .name = str("stinkbug"),
-        .parent = sim.root, .self_owned = true,
+    bug.entity = scene_create_entity(sim->scene, CT_Transform | CT_Bug | CT_Collision, .name = str("stinkbug"),
+        .parent = sim->root, .self_owned = true,
         .world = { .pos = pos, .rot = rot, .scale = VEC2_ONE },
         .collision = collision_from_sprite(info->body, CollisionGroup_Bug),
     );
 
-    EntityHandle body = scene_create_entity(sim.scene, CT_Transform | CT_Sprite, .name = str("sprite"),
+    EntityHandle body = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = str("sprite"),
         .parent = bug.entity,
         .sprite = { .id = info->body, .layer = Layer_BugsBodies }
     );
@@ -302,11 +301,11 @@ Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
     {
         SpriteTagInfo* t = &sprite_tags[body_info->tags_i + i];
         if (t->tag == SpriteTag_leg_left || t->tag == SpriteTag_leg_right) {
-            EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
+            EntityHandle joint = scene_create_entity(sim->scene, CT_Transform, .name = str("leg_joint"),
                 .parent = body,
                 .local = { .pos = t->pos, .rot = t->rot, .scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }} }
             );
-            scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
+            scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
                 .parent = joint,
                 .sprite.id = info->leg,
                 .sprite.layer = Layer_BugsLegs,
@@ -323,8 +322,8 @@ Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
             }
 
             EntityHandle body = segments[n_segments++] =
-                scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
-                    .parent = sim.root, .owner = bug.entity,
+                scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
+                    .parent = sim->root, .owner = bug.entity,
                     .sprite = { .id = sprite, .layer = Layer_BugsBodies }
                 );
 
@@ -332,11 +331,11 @@ Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
             {
                 const SpriteTagInfo* t = &sprite_tags[sprites[sprite].tags_i + j];
                 if (t->tag != SpriteTag_leg_left && t->tag != SpriteTag_leg_right) continue;
-                EntityHandle joint = scene_create_entity(sim.scene, CT_Transform, .name = str("leg_joint"),
+                EntityHandle joint = scene_create_entity(sim->scene, CT_Transform, .name = str("leg_joint"),
                     .parent = body,
                     .local = { .pos = t->pos, .rot = t->rot, .scale = (vec2s){{ 1.0f, t->tag == SpriteTag_leg_left ? -1.0f : 1.0f }} }
                 );
-                scene_create_entity(sim.scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
+                scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Leg, .name = str("leg"),
                     .parent = joint,
                     .sprite = { .id = info->leg, .layer = Layer_BugsLegs }
                 );
@@ -346,32 +345,32 @@ Bug sim_spawn_bug(Loadout loadout, vec2s pos, f32 rot)
 
     for (u32 i = 0; i < n_segments; i++)
     {
-        Entity* e = scene_get_entity(sim.scene, segments[i]);
+        Entity* e = scene_get_entity(sim->scene, segments[i]);
         e->link.follow = i == (n_segments - 1) ? bug.entity : segments[i + 1];
-        Entity* follow = scene_get_entity(sim.scene, e->link.follow);
+        Entity* follow = scene_get_entity(sim->scene, e->link.follow);
         e->link.dist = vec2_norm(sprite_get_tag(follow->sprite.id, SpriteTag_follow)->pos) * 0.85f;
         e->collision = collision_from_sprite(e->sprite.id, CollisionGroup_Bug);
     }
 
-    sim_spawn_weapons(&bug, body, info->body);
+    sim_spawn_weapons(sim->scene, &bug, body, info->body);
     bug_recalculate(&bug);
     bug.hp = bug.stats.max_hp;
     return bug;
 }
 
-void sim_tick_collisions(void)
+void sim_tick_collisions(Sim* sim)
 {
-    sim.n_collisions = 0;
+    sim->n_collisions = 0;
 
     EntityIter iter = { .include = CT_Collision | CT_Transform };
-    while (scene_next_entity(sim.scene, &iter) && sim.n_collisions < MAX_COLLISIONS)
+    while (scene_next_entity(sim->scene, &iter) && sim->n_collisions < MAX_COLLISIONS)
     {
         Entity* a = iter.entity;
         CollisionC* ca = &a->collision;
         vec2s a_pos = entity_local_to_world_pos(a, a->collision.pos);
 
         EntityIter iter2 = iter;
-        while (scene_next_entity(sim.scene, &iter2) && sim.n_collisions < MAX_COLLISIONS)
+        while (scene_next_entity(sim->scene, &iter2) && sim->n_collisions < MAX_COLLISIONS)
         {
             Entity* b = iter2.entity;
             CollisionC* cb = &b->collision;
@@ -386,7 +385,7 @@ void sim_tick_collisions(void)
             if (dist2 >= radius * radius) continue;
 
             f32 dist = sqrtf(dist2);
-            sim.collisions[sim.n_collisions++] = (Collision){
+            sim->collisions[sim->n_collisions++] = (Collision){
                 .a = a, .b = b,
                 .ha = iter.handle, .hb = iter2.handle,
                 .depth = radius - dist,
@@ -395,9 +394,9 @@ void sim_tick_collisions(void)
         }
     }
 
-    for (u32 i = 0; i < sim.n_collisions; i++)
+    for (u32 i = 0; i < sim->n_collisions; i++)
     {
-        Collision c = sim.collisions[i];
+        Collision c = sim->collisions[i];
 
         {
             Entity *a = c.a;
@@ -406,8 +405,8 @@ void sim_tick_collisions(void)
             {
                 if (b->collision.group == CollisionGroup_Bug && !entity_handle_eq(a->owner, b->owner) && a->bullet.damage > 0.0f)
                 {
-                    Bug* shooter = sim_bug_from_handle(a->owner);
-                    Bug* target = sim_bug_from_handle(b->owner);
+                    Bug* shooter = sim_bug_from_handle(sim, a->owner);
+                    Bug* target = sim_bug_from_handle(sim, b->owner);
                     if (target)
                     {
                         target->hp -= a->bullet.damage * 100.0f / (100.0f + target->stats.armor);
@@ -431,12 +430,12 @@ void sim_tick_collisions(void)
 
     // limit to arena
     {
-        Entity* arena = scene_get_entity(sim.scene, sim.arena);
+        Entity* arena = scene_get_entity(sim->scene, sim->arena);
         SpriteTagInfo* arena_info = sprite_get_tag(arena->sprite.id, SpriteTag_collision);
         vec2s arena_pos = entity_get_tag_world_transform(arena, arena_info).pos;
         f32 arena_radius = arena_info->radius;
         EntityIter iter = { .include = CT_Collision | CT_Transform };
-        while (scene_next_entity(sim.scene, &iter))
+        while (scene_next_entity(sim->scene, &iter))
         {
             Entity* e = iter.entity;
             CollisionC* ca = &e->collision;
@@ -460,13 +459,13 @@ void sim_tick_collisions(void)
     }
 }
 
-void sim_tick_links(void)
+void sim_tick_links(Sim* sim)
 {
     EntityIter iter = { .include = CT_Link };
-    while (scene_next_entity(sim.scene, &iter))
+    while (scene_next_entity(sim->scene, &iter))
     {
         Entity* e = iter.entity;
-        vec2s target = scene_get_entity(sim.scene, e->link.follow)->world.pos;
+        vec2s target = scene_get_entity(sim->scene, e->link.follow)->world.pos;
         vec2s diff = vec2_sub(e->world.pos, target);
         f32 len = vec2_len(diff);
 
@@ -482,19 +481,19 @@ void sim_tick_links(void)
     }
 }
 
-void sim_init(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
+Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
 {
-    buf_set(&sim, 0, sizeof(sim));
-    sim.scene = scene;
-    sim._rng = rng;
-    sim.rng = &sim._rng;
-    sim.root = root;
-    sim.arena = arena;
     Entity* a = scene_get_entity(scene, arena);
     Transform player_spawnpoint = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
     Transform enemy_spawnpoint = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
-    sim.player = sim_spawn_bug(player, player_spawnpoint.pos, player_spawnpoint.rot);
-    sim.enemy = sim_spawn_bug(enemy, enemy_spawnpoint.pos, enemy_spawnpoint.rot);
+    return (Sim) {
+        .scene = scene;
+        .rng = rng;
+        .root = root;
+        .arena = arena;
+        .player = sim_spawn_bug(player, player_spawnpoint.pos, player_spawnpoint.rot);
+        .enemy = sim_spawn_bug(enemy, enemy_spawnpoint.pos, enemy_spawnpoint.rot);
+    };
 }
 
 ENUM(SimTickResult, u8)
@@ -504,27 +503,27 @@ ENUM(SimTickResult, u8)
     SimTickResult_Lose,
 };
 
-SimTickResult sim_tick(SimInput input)
+SimTickResult sim_tick(Sim* sim, SimInput input)
 {
     time_update_sim();
-    tweens_update(&tweens.sim, sim.scene, SIM_DT);
+    tweens_update(&tweens.sim, sim->scene, SIM_DT);
 
-    sim.input = input;
+    sim->input = input;
 
-    bug_recalculate(&sim.player);
-    bug_recalculate(&sim.enemy);
+    bug_recalculate(&sim->player);
+    bug_recalculate(&sim->enemy);
 
-    sim_tick_bugs();
-    sim_tick_turrets();
-    sim_tick_links();
-    sim_tick_collisions();
+    sim_tick_bugs(sim);
+    sim_tick_turrets(sim);
+    sim_tick_links(sim);
+    sim_tick_collisions(sim);
 
-    if (sim.enemy.hp <= 0.0f)
+    if (sim->enemy.hp <= 0.0f)
     {
         return SimTickResult_Win;
     }
 
-    if (sim.player.hp <= 0.0f)
+    if (sim->player.hp <= 0.0f)
     {
         return SimTickResult_Lose;
     }

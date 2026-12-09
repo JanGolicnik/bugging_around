@@ -81,6 +81,9 @@ static f32 vec2_angle(vec2s v)
 
 #include "atlas.h"
 
+#ifndef BUGGIN_MEM
+#include "mem.c"
+
 #ifndef BUGGIN_TIMER
 #include "timer.c"
 
@@ -114,6 +117,11 @@ static f32 vec2_angle(vec2s v)
 #ifndef BUGGIN_GAME
 #include "game.c"
 
+#ifndef BUGGIN_HEADLESS
+#include "headless.c"
+
+#endif
+#endif
 #endif
 #endif
 #endif

@@ -24,6 +24,16 @@ STRUCT(Stats)
 };
 #undef X
 
+#define XUpgradeRarity X(Common) X(Rare) X(Epic)
+
+#define X(name) UpgradeRarity_##name,
+ENUM(UpgradeRarity, u8) { XUpgradeRarity UpgradeRarity_Count };
+#undef X
+
+#define X(name) sstr(#name),
+str _upgrade_rarity_names[UpgradeRarity_Count] = { XUpgradeRarity };
+#undef X
+
 #define XUpgradeTriggers X(None) X(OnFire) X(OnHit) X(OnWin) X(OnLose) X(OnDamaged)
 
 #define X(name) UpgradeTrigger_##name,
@@ -34,7 +44,7 @@ ENUM(UpgradeTrigger, u8) { XUpgradeTriggers UpgradeTrigger_Count };
 static str _upgrade_trigger_names[UpgradeTrigger_Count] = { XUpgradeTriggers };
 #undef X
 
-#define XUpgradeKeys X(name) X(add) X(mul) X(trigger) X(max_stacks) X(type)
+#define XUpgradeKeys X(name) X(rarity) X(add) X(mul) X(trigger) X(max_stacks) X(type)
 
 #define X(k) _UpgradeKey_##k,
 ENUM(_UpgradeKey, u8) { XUpgradeKeys _UpgradeKey_Count };
@@ -47,6 +57,7 @@ static str _upgrade_key_names[_UpgradeKey_Count] = { XUpgradeKeys };
 STRUCT(UpgradeInfo)
 {
     str name;
+    UpgradeRarity rarity;
     Stats add;
     Stats mul;
     struct {
@@ -170,6 +181,7 @@ void upgrades_load(Allocator* a)
             switch (_name_index(c.label, _upgrade_key_names, _UpgradeKey_Count))
             {
                 case _UpgradeKey_name:       info->name = c.val.string; break;
+                case _UpgradeKey_rarity:     info->rarity = (UpgradeRarity)_name_index(c.val.string, _upgrade_rarity_names, UpgradeRarity_Count); break;
                 case _UpgradeKey_add:        _upgrade_parse_stats(c, &info->add); break;
                 case _UpgradeKey_mul:        _upgrade_parse_stats(c, &info->mul); break;
                 case _UpgradeKey_trigger:    _upgrade_parse_trigger(c, info); break;

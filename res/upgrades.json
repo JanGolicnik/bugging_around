@@ -1,14 +1,17 @@
 [
     {
         "name": "upgrade1",
+        "rarity": "common",
         "mul": { "fire_rate": 1 }
     },
     {
         "name": "upgrade2",
+        "rarity": "common",
         "mul": { "fire_rate": 10 }
     },
     {
         "name": "upgrade3",
+        "rarity": "rare",
         "add": { "armor": -1 },
         "trigger": {
             "type": "OnFire",

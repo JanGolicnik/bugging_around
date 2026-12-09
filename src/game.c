@@ -22,12 +22,6 @@ struct {
     bool in_background;
     GameState state;
 
-    struct {
-        BumpAllocator _frame;
-        Allocator* frame;
-        Allocator* stable;
-    } mem;
-
     Scene scenes[MAX_SCENES];
     u32 n_scenes;
     Scene* scene;
@@ -47,9 +41,10 @@ struct {
 
     struct {
         PlayingState state;
+        Sim sim;
 
         EntityHandle root;
-        EntityHandle sim;
+        EntityHandle sim_root;
         EntityHandle stump;
         EntityHandle upgrades;
         f32 tick_accum;
@@ -73,7 +68,7 @@ Scene* game_new_scene(void)
 {
     if (game.n_scenes >= MAX_SCENES) mrw_abort("max number of scenes reached");
     Scene *scene = &game.scenes[game.n_scenes++];
-    *scene = scene_new(game.mem.stable);
+    *scene = scene_new(mem.stable);
     return scene;
 }
 
@@ -94,7 +89,7 @@ str _anchor_names[9] = { XAnchors };
 typedef enum { XAnchors } Anchor;
 #undef X
 
-#define game_text(...) text(mrw_format(game.mem.frame, __VA_ARGS__))
+#define game_text(...) text(mrw_format(mem.frame, __VA_ARGS__))
 
 void game_tick_ui(void)
 {
@@ -168,8 +163,8 @@ void game_playing_set_state(PlayingState state)
     switch (state)
     {
         case PlayingState_Starting: {
-            if (game.playing.sim.valid) scene_delete_entity(game.scene, game.playing.sim);
-            game.playing.sim = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
+            if (game.playing.sim_root.valid) scene_delete_entity(game.scene, game.playing.sim_root);
+            game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
 
             game.playing.enemy = (Loadout)
             {
@@ -179,9 +174,9 @@ void game_playing_set_state(PlayingState state)
                 .upgrades[0] = 0,
             };
 
-            sim_init(game.scene, game.playing.sim, game.playing.player, game.playing.enemy, game.playing.stump, 0);
+            game.playing.sim = sim_init(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, 0);
             {
-                Entity* root = scene_get_entity(game.scene, game.playing.sim);
+                Entity* root = scene_get_entity(game.scene, game.playing.sim_root);
                 root->world.pos.y = draw_height();
                 entity_apply_world(root);
             }
@@ -310,7 +305,7 @@ void game_tick_playing(void)
                 SimTickResult res = 0;
                 for (u32 i = 0; i < n_ticks; i++)
                 {
-                    res = sim_tick(game.playing.input);
+                    res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
                 }
 
@@ -346,7 +341,7 @@ void game_update(void)
 {
     if (game.in_background || !draw_is_ready()  || !audio_is_ready()) return;
 
-    mrw_bump_reset(&game.mem._frame);
+    mrw_bump_reset(&mem._frame);
 
     draw.scaling = 2.0f;
     draw_set_size(1179 / 2, 2556 /2);
@@ -433,17 +428,11 @@ SDL_AppResult game_on_event(SDL_Event* e)
 
 bool game_init(void)
 {
-    game.mem.stable = nullptr;
-    game.mem._frame = (BumpAllocator){ MRW_BUMP_IMPL };
-    game.mem.frame = (Allocator*)&game.mem._frame;
-
     game.scene = game_new_scene();
 
     array_for_each_i(_anchors, i) {
         game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
     }
-
-    upgrades_load(game.mem.stable);
 
     // game_init_loading();
     game_init_playing();

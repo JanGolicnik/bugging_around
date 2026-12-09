@@ -254,6 +254,10 @@ static void on_reni_error(str msg)
 
 bool draw_init(Allocator* stable, Allocator* frame)
 {
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+    if (!SDL_Init(SDL_INIT_VIDEO)) return false;
+
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #ifdef SDL_PLATFORM_APPLE
     flags |= SDL_WINDOW_METAL;

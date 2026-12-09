@@ -131,7 +131,7 @@ static void load_sprite(Sprite* s, resvg_options* opt) {
         f32* b = sh->paths->bounds;
         t->radius = fmaxf(b[2] - b[0], b[3] - b[1]) * 0.5f;
 
-        bool is_circle = c_str_cmp(t->name, "_origin") == 0 || c_str_cmp(t->name, "_collision") == 0;
+        bool is_circle = c_str_eq(t->name, "_origin") || c_str_eq(t->name, "_collision");
 
         f32 cx, cy;
         if (is_circle) {
@@ -158,7 +158,7 @@ static void load_sprite(Sprite* s, resvg_options* opt) {
         t->x = cx - x0;
         t->y = cy - y0;
 
-        if (c_str_cmp(t->name, "_origin") == 0) {
+        if (c_str_eq(t->name, "_origin")) {
             s->ox = t->x;
             s->oy = t->y;
             continue;
