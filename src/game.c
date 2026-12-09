@@ -28,6 +28,8 @@ struct {
 
     EntityHandle anchors[9];
 
+    mrw_rng rng;
+
     struct {
         EntityHandle logo;
         EntityHandle metamorph;
@@ -174,7 +176,7 @@ void game_playing_set_state(PlayingState state)
                 .upgrades[0] = 0,
             };
 
-            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, 0);
+            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
             {
                 Entity* root = scene_get_entity(game.scene, game.playing.sim_root);
                 root->world.pos.y = draw_height();
