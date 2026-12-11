@@ -64,11 +64,6 @@ Bug* sim_bug_from_handle(Sim* sim, EntityHandle handle)
     return nullptr;
 }
 
-f32 bug_stat_apply(f32 base, f32 add, f32 mul)
-{
-    return (base + add) * fmaxf(0.0f, 1.0f + mul);
-}
-
 void bug_recalculate(Bug* bug)
 {
     bug->add = (Stats){ 0 };
@@ -89,7 +84,7 @@ void bug_recalculate(Bug* bug)
         Stats* base = &bugs[bug->loadout.bug].base;
         for (u32 k = 0; k < Stat_Count; k++)
         {
-            bug->stats.v[k] = bug_stat_apply(base->v[k], bug->add.v[k], bug->mul.v[k]);
+            bug->stats.v[k] = stat_apply(base->v[k], bug->add.v[k], bug->mul.v[k]);
         }
         bug->stats.armor = fmaxf(bug->stats.armor, 0.0f);
         bug->hp = fminf(bug->hp, bug->stats.max_hp);
@@ -102,7 +97,7 @@ void bug_recalculate(Bug* bug)
         Stats* base = &weapons[type].base;
         for (u32 k = 0; k < Stat_Count; k++)
         {
-            bug->weapons[i].stats.v[k] = bug_stat_apply(base->v[k], bug->add.v[k], bug->mul.v[k]);
+            bug->weapons[i].stats.v[k] = stat_apply(base->v[k], bug->add.v[k], bug->mul.v[k]);
         }
         bug->weapons[i].stats.fire_rate = fmaxf(bug->weapons[i].stats.fire_rate, 0.01f);
     }
@@ -157,7 +152,7 @@ void sim_tick_turrets(Sim* sim)
                 .owner = barrel->owner,
                 .world = world,
                 .sprite.id = SPRITE_BULLET,
-                .sprite.layer = Layer_Debug,
+                .sprite.layer = Layer_Bullet,
                 .collision = collision_from_sprite(SPRITE_BULLET, CollisionGroup_Bullet),
                 .bullet.damage = bug->weapons[i].stats.damage,
             );

@@ -27,59 +27,24 @@ STRUCT(RunData)
     BattleData battles[30];
 };
 
-u32 headless_rarity_weight[UpgradeRarity_Count] = {
-    [UpgradeRarity_Common] = 60,
-    [UpgradeRarity_Rare]   = 30,
-    [UpgradeRarity_Epic]   = 10,
-};
-
 Loadout headless_base_loadout(void)
 {
     return (Loadout){ .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
 }
 
-UpgradeRarity headless_pick_rarity(HeadlessConfig* config)
-{
-    u32 total = 0;
-    for (u32 r = 0; r < UpgradeRarity_Count; r++) total += headless_rarity_weight[r];
-
-    u32 roll = mrw_random_u32_to(&config->rng, total);
-    for (u32 rarity = 0; rarity < UpgradeRarity_Count; rarity++)
-    {
-        if (roll < headless_rarity_weight[rarity]) return rarity;
-        roll -= headless_rarity_weight[rarity];
-    }
-    return UpgradeRarity_Epic;
-}
-
-void headless_pick_upgrade(Loadout* loadout, HeadlessConfig* config)
-{
-    u32 count[UpgradeRarity_Count] = { 0 };
-    for (UpgradeInfoId id = 0; id < n_upgrades; id++) count[upgrades[id].rarity]++;
-
-    u32 rarity = headless_pick_rarity(config);
-    u32 n = mrw_random_u32_to(&config->rng, count[rarity]);
-    for (UpgradeInfoId id = 0; id < n_upgrades; id++)
-    {
-        if (upgrades[id].rarity == rarity && n-- == 0)
-        {
-            loadout->upgrades[loadout->n_upgrades++] = id;
-            return;
-        }
-    }
-    mrw_abort("shouldnt happen");
-}
-
 void headless_initial_upgrades(Loadout* loadout, HeadlessConfig* config)
 {
-    for (u32 i = 0; i < 3; i++) headless_pick_upgrade(loadout, config);
+    for (u32 i = 0; i < 3; i++)
+    {
+        loadout->upgrades[loadout->n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(&config->rng), &config->rng);
+    }
 }
 
 Loadout headless_loadout_for_battle(HeadlessConfig* config, u32 battle_i)
 {
     Loadout loadout = headless_base_loadout();
     headless_initial_upgrades(&loadout, config);
-    for (u32 i = 0; i < battle_i; i++) headless_pick_upgrade(&loadout, config);
+    for (u32 i = 0; i < battle_i; i++) loadout.upgrades[loadout.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(&config->rng), &config->rng);
     return loadout;
 }
 
@@ -143,7 +108,7 @@ void headless_run(HeadlessConfig config)
         {
             u32 battle_i = run.n_battles++;
             if (battle_i == 0) headless_initial_upgrades(&player, &config);
-            else headless_pick_upgrade(&player, &config);
+            else player.upgrades[player.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(&config.rng), &config.rng);
 
             Loadout enemy = headless_loadout_for_battle(&config, battle_i);
 

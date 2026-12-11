@@ -44,7 +44,7 @@ ENUM(UpgradeTrigger, u8) { XUpgradeTriggers UpgradeTrigger_Count };
 static str _upgrade_trigger_names[UpgradeTrigger_Count] = { XUpgradeTriggers };
 #undef X
 
-#define XUpgradeKeys X(name) X(rarity) X(add) X(mul) X(trigger) X(max_stacks) X(type)
+#define XUpgradeKeys X(name) X(description) X(sprite) X(rarity) X(add) X(mul) X(trigger) X(max_stacks) X(type)
 
 #define X(k) _UpgradeKey_##k,
 ENUM(_UpgradeKey, u8) { XUpgradeKeys _UpgradeKey_Count };
@@ -54,9 +54,17 @@ ENUM(_UpgradeKey, u8) { XUpgradeKeys _UpgradeKey_Count };
 static str _upgrade_key_names[_UpgradeKey_Count] = { XUpgradeKeys };
 #undef X
 
+u32 _upgrade_rarity_weight[UpgradeRarity_Count] = {
+    [UpgradeRarity_Common] = 60,
+    [UpgradeRarity_Rare]   = 30,
+    [UpgradeRarity_Epic]   = 10,
+};
+
 STRUCT(UpgradeInfo)
 {
     str name;
+    str description;
+    SpriteId sprite;
     UpgradeRarity rarity;
     Stats add;
     Stats mul;
@@ -174,6 +182,11 @@ void _upgrade_parse_trigger(JsonObject obj, UpgradeInfo* u)
     }
 }
 
+f32 stat_apply(f32 base, f32 add, f32 mul)
+{
+    return (base + add) * fmaxf(0.0f, 1.0f + mul);
+}
+
 void upgrades_load(Allocator* a)
 {
     u8Slice file = read_file("./res/upgrades.json", a);
@@ -186,14 +199,72 @@ void upgrades_load(Allocator* a)
         {
             switch (_name_index(c.label, _upgrade_key_names, _UpgradeKey_Count))
             {
-                case _UpgradeKey_name:       info->name = c.val.string; break;
-                case _UpgradeKey_rarity:     info->rarity = (UpgradeRarity)_name_index(c.val.string, _upgrade_rarity_names, UpgradeRarity_Count); break;
-                case _UpgradeKey_add:        _upgrade_parse_stats(c, &info->add); break;
-                case _UpgradeKey_mul:        _upgrade_parse_stats(c, &info->mul); break;
-                case _UpgradeKey_trigger:    _upgrade_parse_trigger(c, info); break;
-                case _UpgradeKey_max_stacks: info->max_stacks = (u32)c.val.integer; break;
+                case _UpgradeKey_name:        info->name = c.val.string; break;
+                case _UpgradeKey_description: info->description = c.val.string; break;
+                // case _UpgradeKey_sprite:      info->sprite = (SpriteId)_name_index(c.val.string, _sprite_names, SPRITE_COUNT);; break;
+                case _UpgradeKey_rarity:      info->rarity = (UpgradeRarity)_name_index(c.val.string, _upgrade_rarity_names, UpgradeRarity_Count); break;
+                case _UpgradeKey_add:         _upgrade_parse_stats(c, &info->add); break;
+                case _UpgradeKey_mul:         _upgrade_parse_stats(c, &info->mul); break;
+                case _UpgradeKey_trigger:     _upgrade_parse_trigger(c, info); break;
+                case _UpgradeKey_max_stacks:  info->max_stacks = (u32)c.val.integer; break;
                 default: break;
             }
         }
+
+        if (slice_size(info->description) == 0)
+        {
+            char* buf = mrw_alloc_n(a, char, 1024);
+            str s = info->description = (str)slice_to(buf, 1024);
+            for (u32 i = 0; i < Stat_Count; i++)
+            {
+                if (info->add.v[i] <= 0.0f) continue;
+                s.start += print(s.start, slice_size(s), "+{.1f} {}\n", info->add.v[i], _stat_names[i]);
+            }
+            for (u32 i = 0; i < Stat_Count; i++)
+            {
+                if (info->mul.v[i] <= 0.0f) continue;
+                s.start += print(s.start, slice_size(s), "+{.1f}%% {}\n", info->mul.v[i] * 100.0f, _stat_names[i]);
+            }
+            for (u32 i = 0; i < Stat_Count; i++)
+            {
+                if (info->add.v[i] >= 0.0f) continue;
+                s.start += print(s.start, slice_size(s), "{.1f} {}\n", info->add.v[i], _stat_names[i]);
+            }
+            for (u32 i = 0; i < Stat_Count; i++)
+            {
+                if (info->mul.v[i] >= 0.0f) continue;
+                s.start += print(s.start, slice_size(s), "{.1f}%% {}\n", info->mul.v[i] * 100.0f, _stat_names[i]);
+            }
+            info->description.end = s.start;
+        }
     }
+}
+
+UpgradeRarity stats_pick_rarity(mrw_rng* rng)
+{
+    u32 total = 0;
+    for (u32 r = 0; r < UpgradeRarity_Count; r++) total += _upgrade_rarity_weight[r];
+
+    u32 roll = mrw_random_u32_to(rng, total);
+    for (u32 rarity = 0; rarity < UpgradeRarity_Count; rarity++)
+    {
+        if (roll < _upgrade_rarity_weight[rarity]) return rarity;
+        roll -= _upgrade_rarity_weight[rarity];
+    }
+    return UpgradeRarity_Epic;
+}
+
+UpgradeInfoId stats_pick_upgrade(UpgradeRarity rarity, mrw_rng* rng)
+{
+    u32 n = 0;
+    for (UpgradeInfoId id = 0; id < n_upgrades; id++)
+        n += upgrades[id].rarity == rarity ? 1 : 0;
+
+    n = mrw_random_u32_to(rng, n);
+    for (UpgradeInfoId id = 0; id < n_upgrades; id++)
+        if (upgrades[id].rarity == rarity && n-- == 0)
+            return id;
+
+    mrw_abort("shouldnt happen");
+    return 0;
 }

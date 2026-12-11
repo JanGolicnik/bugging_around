@@ -300,16 +300,29 @@ f32 draw_width(void) { return draw.width * draw.scaling; }
 f32 draw_height(void) { return draw.height * draw.scaling; }
 vec2s draw_size(void) { return (vec2s){{ draw_width(), draw_height() }}; }
 
-bool draw_is_char_drawable(u8 c)
+u8 draw_text_next_char(str text, u32* i)
 {
-    if (c < FONT_FIRST_CHAR || c >= FONT_FIRST_CHAR + FONT_N_CHARS) return false;
+    u32 len = slice_size(text);
+    while (*i < len) {
+        u8 ch = (u8)text.start[(*i)++];
+        if (ch == '\\' && slice_at_or(text, *i, 0) == 'n') {
+            (*i)++; return '\n';
+        }
+        if (ch == '\n' ||
+            (ch >= FONT_FIRST_CHAR && ch < FONT_FIRST_CHAR + FONT_N_CHARS)) return ch;
+    }
+    return 0;
+}
+
+bool draw_char_has_glyph(u8 c)
+{
     return draw.font.glyphs[c - FONT_FIRST_CHAR].size_px[0] > 0.0f;
 }
 
-u32 draw_text_draw_len(str text)
+u32 draw_text_n_sprites(str text)
 {
-    u32 n = 0;
-    slice_for_each(text, c, char) n += draw_is_char_drawable((u8)*c);
+    u32 n = 0, i = 0;
+    for (u8 ch = 0; (ch = draw_text_next_char(text, &i));) n += ch != '\n' && draw_char_has_glyph(ch);
     return n;
 }
 
@@ -359,7 +372,7 @@ void draw_scene(Scene* scene, f32 time)
             while (scene_next_entity(scene, &iter))
             {
                 Entity* e = iter.entity;
-                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_draw_len(e->sprite.text) : 1;
+                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_n_sprites(e->sprite.text) : 1;
             }
         }
         u32 layer_offset[Layer_Count] = { 0 };
@@ -371,6 +384,7 @@ void draw_scene(Scene* scene, f32 time)
         }
         buf_set(n_sprites_per_layer, 0, array_size(n_sprites_per_layer));
         vektor_ensure(draw.instances, offset);
+        draw.instances.n_items = offset;
         EntityIter iter = { .include = CT_Sprite };
         while (scene_next_entity(scene, &iter))
         {
@@ -401,9 +415,11 @@ void draw_scene(Scene* scene, f32 time)
                 u32 line_i = *count;
                 u32 n_lines = 1;
                 vec2s pos = {{ 0.0f, 0.0f }};
-                slice_for_each(e->sprite.text, c, char)
+                str text = e->sprite.text;
+                u32 i = 0;
+                u8 ch;
+                while ((ch = draw_text_next_char(text, &i)))
                 {
-                    u8 ch = (u8)*c;
                     if (ch == '\n')
                     {
                         f32 shift = -pos.x * align;
@@ -415,14 +431,11 @@ void draw_scene(Scene* scene, f32 time)
                         continue;
                     }
 
-                    if (ch < FONT_FIRST_CHAR || ch >= FONT_FIRST_CHAR + FONT_N_CHARS) continue;
-
-                    if (draw_is_char_drawable(ch))
+                    if (draw_char_has_glyph(ch))
                     {
                         base.pos[0] = o.x + pos.x * ex.x + pos.y * ey.x;
                         base.pos[1] = o.y + pos.x * ex.y + pos.y * ey.y;
                         base.sprite = (SpriteId)(SPRITE_COUNT + (ch - FONT_FIRST_CHAR));
-                        draw.instances.n_items++;
                         out[(*count)++] = base;
                     }
                     pos.x += draw.font.glyphs[ch - FONT_FIRST_CHAR].advance * text_scale;
@@ -439,7 +452,6 @@ void draw_scene(Scene* scene, f32 time)
             }
             else
             {
-                draw.instances.n_items++;
                 out[(*count)++] = base;
             }
         }

@@ -42,6 +42,7 @@ ENUM(Layer, u16) {
     Layer_BugsLegs,
     Layer_BugsBodies,
     Layer_BugsHead,
+    Layer_Bullet,
     Layer_Barrels,
     Layer_Turrets,
     Layer_Ui,

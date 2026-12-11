@@ -48,9 +48,18 @@ struct {
         EntityHandle root;
         EntityHandle sim_root;
         EntityHandle stump;
-        EntityHandle upgrades;
         f32 tick_accum;
         SimInput input;
+
+        struct {
+            EntityHandle root;
+            struct {
+                UpgradeInfoId id;
+                EntityHandle box;
+                EntityHandle item;
+                EntityHandle description;
+            } o[3];
+        } upgrades;
 
         f32 start_timer;
         Loadout player;
@@ -93,11 +102,16 @@ typedef enum { XAnchors } Anchor;
 
 #define game_text(...) text(mrw_format(mem.frame, __VA_ARGS__))
 
+vec2s game_anchor(Anchor a)
+{
+    return scene_get_entity(game.scene, game.anchors[a])->world.pos;
+}
+
 void game_tick_ui(void)
 {
     f32 dpad_radius = entity_sprite_size(scene_get_entity(game.scene, game.playing.dpad.bg)).x * .5f;
     Entity* pad = scene_get_entity(game.scene, game.playing.dpad.pad);
-    if (is_finger_down_at(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.playing.dpad.finger))
+    if (is_finger_down_around(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.playing.dpad.finger))
     {
         finger_consume(game.playing.dpad.finger);
         pad->world.pos = finger_pos(game.playing.dpad.finger);
@@ -108,8 +122,14 @@ void game_tick_ui(void)
             entity_apply_local(pad);
         }
     }
-    else
+    else if (is_finger_down_in(game_anchor(Anchor_lb), vec2_add(game_anchor(Anchor_rb), (vec2s){{ 0.0f, 500.0f }}), &game.playing.dpad.finger))
     {
+        finger_consume(game.playing.dpad.finger);
+        Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
+        dpad->world.pos = finger_pos(game.playing.dpad.finger);
+        entity_apply_world(dpad);
+    }
+    else {
         pad->local.pos = VEC2_ZERO;
         entity_apply_local(pad);
     }
@@ -177,22 +197,27 @@ void game_playing_set_state(PlayingState state)
             };
 
             game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
-            {
-                Entity* root = scene_get_entity(game.scene, game.playing.sim_root);
-                root->world.pos.y = draw_height();
-                entity_apply_world(root);
-            }
-            tween_game(game.playing.root, world.pos, VEC2_ZERO, 2.0f, EASE_OUT, Tween_World);
 
-            tween_game(game.playing.dpad.root, local.pos, vec2_adds(vec2_scale(sprite_size(SPRITE_DPAD_BG), 0.5f), 50.0f), 2.0f, EASE_OUT, Tween_Local);
+            entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
 
             game.playing.start_timer = 3.0f;
         } break;
         case PlayingState_Picking: {
-            tween_game(game.playing.dpad.root, local.pos.x, -draw_width(), 2.0f, EASE_IN, Tween_Local);
-            tween_game(game.playing.root, world.pos, ((vec2s){{ 0.0f, draw_height() }}), 2.0f, EASE_IN, Tween_World);
+            entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
 
-            tween_game(game.playing.upgrades, local.pos.y, 500, 2.0f, EASE_OUT, Tween_Local);
+            for (u32 i = 0; i < 3; i++)
+            {
+                Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
+                Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
+                UpgradeInfo* upgrade = &upgrades[stats_pick_upgrade(stats_pick_rarity(&game.rng), &game.rng)];
+                item->sprite.id = SPRITE_ITEM1;
+                description->sprite.text = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
+            }
+
+            Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
+            root->local.pos.y = 0;
+            entity_apply_local(root);
+            // tween_game(game.playing.upgrades.root, local.pos.y, 500, 2.0f, EASE_OUT, Tween_Local);
         } break;
         case PlayingState_Battle: {
             game.playing.tick_accum = 0.0f;
@@ -229,7 +254,7 @@ void game_init_playing(void)
 
     {
         game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
-            .parent = game.anchors[Anchor_lb],
+            .parent = game.anchors[Anchor_mb],
             .sprite.layer = Layer_Ui
         );
 
@@ -243,16 +268,27 @@ void game_init_playing(void)
         );
     }
 
-    game.playing.upgrades = scene_create_entity(game.scene, CT_Transform, .name = str("upgrades"), .parent = game.anchors[Anchor_mb],
-        .local.pos.y = -draw_height() - 500,
-        .local.scale = VEC2_ONE
+    game.playing.upgrades.root = scene_create_entity(game.scene, CT_Transform, .name = str("upgrades"),
+        .parent = game.anchors[Anchor_mm],
+        .world.pos.y = -draw_height() - 500,
+        .world.scale = VEC2_ONE
     );
 
-    for (i32 i = -1; i <= 1; i++)
+    for (i32 i = 0; i < 3; i++)
     {
-        scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade"), .parent = game.playing.upgrades,
+        EntityHandle box = game.playing.upgrades.o[i].box = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade"),
+            .parent = game.playing.upgrades.root,
             .sprite.id = SPRITE_ITEMBOX,
-            .local.pos.x = i * 350
+            .sprite.layer = Layer_Ui,
+            .local.pos.x = (i - 1) * 350
+        );
+        game.playing.upgrades.o[i].item = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade_item"),
+            .parent = box,
+            .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_item)
+        );
+        game.playing.upgrades.o[i].description = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade_description"),
+            .parent = box,
+            .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_description)
         );
     }
 
@@ -293,8 +329,12 @@ void game_tick_playing(void)
         {
             if (is_any_finger_pressed())
             {
-                tween_game(game.playing.upgrades, world.pos.y, -draw_height(), 2.0f, EASE_OUT, Tween_World);
+                Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
+                root->local.pos.y = -draw_height();
+                entity_apply_local(root);
+                // tween_game(game.playing.upgrades.root, world.pos.y, -draw_height(), 2.0f, EASE_OUT, Tween_World);
                 game_playing_set_state(PlayingState_Starting);
+                // game_playing_set_state(PlayingState_Picking);
             }
         } break;
 

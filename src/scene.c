@@ -186,6 +186,12 @@ void scene_delete_entity(Scene* scene, EntityHandle handle)
     genarr_remove(scene->entities, handle);
 }
 
+Entity* entity_first_child(Entity* e)
+{
+    for_each_entity_children(e, child) return child;
+    return nullptr;
+}
+
 Entity* entity_first_child_with(Entity* e, Component c)
 {
     for_each_entity_children(e, child)

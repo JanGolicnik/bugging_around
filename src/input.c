@@ -62,7 +62,7 @@ void finger_consume(FingerId finger)
     f->down_at--;
 }
 
-bool is_finger_down_at(f32 x, f32 y, f32 radius, FingerId* out)
+bool is_finger_down_around(f32 x, f32 y, f32 radius, FingerId* out)
 {
     if (out->valid)
     {
@@ -75,6 +75,28 @@ bool is_finger_down_at(f32 x, f32 y, f32 radius, FingerId* out)
     {
         Finger* f = iter.f;
         if (f->down_at == timer.game.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
+        {
+            *out = iter.handle;
+            break;
+        }
+    }
+    return out->valid;
+}
+
+bool is_finger_down_in(vec2s min, vec2s max, FingerId* out)
+{
+    if (out->valid)
+    {
+        if (!genarr_is(input.fingers, *out)) *out = (FingerId){ 0 };
+        return out->valid;
+    }
+
+    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
+    while (genarr_next_valid(input.fingers, &iter))
+    {
+        Finger* f = iter.f;
+        if (f->down_at != timer.game.tick) continue;
+        if (f->x > min.x && f->x < max.x && f->y > min.y && f->y < max.y)
         {
             *out = iter.handle;
             break;
