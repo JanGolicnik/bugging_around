@@ -385,12 +385,10 @@ void sim_on_bullet_collision(Sim* sim, vec2s pos, Entity* bullet, Entity* e, Ent
 
     EntityHandle dmg = scene_create_entity(sim->scene, CT_Transform | CT_Text, .name = str("dmg"),
         .parent = sim->root,
-        .world.pos = pos,
-        .world.scale = VEC2_ONE,
-        .sprite.layer = Layer_Debug
+        .world = { .pos = pos, .scale = VEC2_ONE },
+        .text.layer = Layer_Debug
     );
-    Entity* dmg_e = scene_get_entity(sim->scene, dmg);
-    entity_set_text_sso(dmg_e, mrw_format(mem.frame, "{.1f}", (f32)bullet->bullet.damage));
+    entity_set_text_sso(scene_get_entity(sim->scene, dmg), mrw_format(mem.frame, "{.1f}", (f32)bullet->bullet.damage));
     tween_sim(dmg, sprite.opacity, 0.0f, 0.5f, EASE_IN);
     tween_sim(dmg, world.pos.y, 100.0f, 0.6f, EASE_OUT, .flags = Tween_Delete | Tween_Relative);
 }

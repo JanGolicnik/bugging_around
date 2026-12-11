@@ -174,9 +174,9 @@ EntityHandle _scene_create_entity(Scene* scene, EntityHandle handle) {
         }
     }
 
-    if (entity_has(entity, CT_Sprite))
+    if (entity_has_any(entity, CT_Sprite | CT_Text))
     {
-        if (entity->sprite.text_size == 0.0f) entity->sprite.text_size = FONT_BASE_SIZE;
+        if (entity->text.size == 0.0f) entity->text.size = FONT_BASE_SIZE;
         if (entity->sprite.opacity == 0.0f) entity->sprite.opacity = 1.0f;
     }
 

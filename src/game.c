@@ -333,15 +333,15 @@ void game_init_playing(void)
         .parent = game.anchors[Anchor_mt],
         .local.pos.y = -200.0f,
         .local.scale = VEC2_ONE,
-        .sprite.text.size = FONT_SIZE * 2.0f,
-        .sprite.text.align = TextAlign_Center
+        .text.size = FONT_SIZE * 2.0f,
+        .text.align = TextAlign_Center
     );
 
     game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("countdown"),
         .parent = game.anchors[Anchor_mm],
-        .sprite.text.size = FONT_SIZE * 4.0f,
-        .sprite.text.align = TextAlign_Center,
-        .sprite.layer = Layer_Debug
+        .text.size = FONT_SIZE * 4.0f,
+        .text.align = TextAlign_Center,
+        .text.layer = Layer_Debug
     );
 
     game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };

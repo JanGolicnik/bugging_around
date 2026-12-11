@@ -367,7 +367,7 @@ void draw_scene(Scene* scene, f32 time)
 
         u32 n_sprites_per_layer[Layer_Count] = { 0 };
         {
-            EntityIter iter = { .include = CT_Sprite | CT_Text};
+            EntityIter iter = { .any = CT_Sprite | CT_Text};
             while (scene_tree_next_entity(scene, &iter))
             {
                 Entity* e = iter.entity;
@@ -385,7 +385,7 @@ void draw_scene(Scene* scene, f32 time)
         buf_set(n_sprites_per_layer, 0, array_size(n_sprites_per_layer));
         vektor_ensure(draw.instances, offset);
         draw.instances.n_items = offset;
-        EntityIter iter = { .include = CT_Sprite | CT_Text };
+        EntityIter iter = { .any = CT_Sprite | CT_Text };
         while (scene_tree_next_entity(scene, &iter))
         {
             Entity* e = iter.entity;
@@ -458,14 +458,17 @@ void draw_scene(Scene* scene, f32 time)
         }
         reni_buffer_write(draw.reni, draw.instance_buffer, slice_vektor_u8(draw.instances), 0);
 
-        reni_renderpass_set_shader(draw.reni, pass, draw.shader);
-        reni_renderpass_set_binding(draw.reni, pass, 0, draw.shader_data.binding);
-        reni_renderpass_set_binding(draw.reni, pass, 1, draw.atlas.binding);
-        reni_renderpass_draw(draw.reni, pass, (ReniDrawConfig) {
-            .n_vertices = 6,
-            .n_instances = draw.instances.n_items,
-            .vertices = draw.instance_buffer
-        });
+        if (draw.instances.n_items > 0)
+        {
+            reni_renderpass_set_shader(draw.reni, pass, draw.shader);
+            reni_renderpass_set_binding(draw.reni, pass, 0, draw.shader_data.binding);
+            reni_renderpass_set_binding(draw.reni, pass, 1, draw.atlas.binding);
+            reni_renderpass_draw(draw.reni, pass, (ReniDrawConfig) {
+                .n_vertices = 6,
+                .n_instances = draw.instances.n_items,
+                .vertices = draw.instance_buffer
+            });
+        }
     }
 
     reni_submit_renderpass(draw.reni, pass);

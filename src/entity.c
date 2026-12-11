@@ -152,6 +152,10 @@ bool entity_has(Entity* entity, Component components) {
     return FLAG_HAS_ALL(entity->components, components);
 }
 
+bool entity_has_any(Entity* entity, Component components) {
+    return FLAG_HAS_ANY(entity->components, components);
+}
+
 vec2s sprite_size(SpriteId id)
 {
     return (vec2s){{ sprites[id].w, sprites[id].h }};
@@ -207,6 +211,7 @@ void entity_set_text_sso(Entity* e, str s) {
     if (len >= TEXT_SSO_SIZE) mrw_abort("doesnt fit in sso");
     buf_copy(e->text.buf, s.start, len);
     e->text.buf[len] = 0;
+    e->text.sso = true;
 }
 
 str entity_get_text(Entity* e) {
