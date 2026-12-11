@@ -1,3 +1,4 @@
+#include "marrow/marrow.h"
 #define BUGGIN_SIM
 #include "base.c"
 
@@ -40,6 +41,7 @@ STRUCT(Collision)
 
 STRUCT(Sim) {
     Scene* scene;
+    Allocator* a;
     u64 ticks;
     f32 time;
     SimInput input;
@@ -66,9 +68,9 @@ Bug* sim_bug_from_handle(Sim* sim, EntityHandle handle)
 
 void bug_recalculate(Bug* bug)
 {
+    bug->stats = bugs[bug->loadout.bug].base;
     bug->add = (Stats){ 0 };
     bug->mul = (Stats){ 0 };
-
     for (u32 i = 0; i < bug->loadout.n_upgrades; i++)
     {
         UpgradeInfo* u = &upgrades[bug->loadout.upgrades[i]];
@@ -93,8 +95,8 @@ void bug_recalculate(Bug* bug)
     for (u32 i = 0; i < MAX_WEAPONS; i++)
     {
         WeaponType type = bug->loadout.weapons[i];
-        if (type >= WeaponType_Count) type = WeaponType_None;
         Stats* base = &weapons[type].base;
+        bug->weapons[i].stats = *base;
         for (u32 k = 0; k < Stat_Count; k++)
         {
             bug->weapons[i].stats.v[k] = stat_apply(base->v[k], bug->add.v[k], bug->mul.v[k]);
@@ -144,7 +146,7 @@ void sim_tick_turrets(Sim* sim)
             EntityHandle barrel_h = bug->weapons[i].barrels[bug->weapons[i].barrel_i++ % bug->weapons[i].n_barrels];
             Entity* barrel = scene_get_entity(sim->scene, barrel_h);
             if (!barrel) continue;
-            tween_sim(barrel_h, local.pos.x, -20.0f, interval / 4.0f, EASE_OUT_BACK, Tween_Local | Tween_Bounce, .bounce = 1);
+            tween_sim(barrel_h, local.pos.x, -20.0f, interval / 4.0f, EASE_OUT_BACK, Tween_Local | Tween_Bounce, .repeat = 1);
             SpriteTagInfo* t = sprite_get_tag(barrel->sprite.id, SpriteTag_muzzle);
             Transform world = entity_local_to_world(barrel, (Transform){ .pos = t->pos, .rot = t->rot, .scale = VEC2_ONE });
             scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Bullet | CT_Collision, .name = str("bullet"),
@@ -363,6 +365,36 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
     return bug;
 }
 
+void sim_on_bullet_collision(Sim* sim, vec2s pos, Entity* bullet, Entity* e, EntityHandle handle)
+{
+    if (e->collision.group != CollisionGroup_Bug || entity_handle_eq(bullet->owner, e->owner) || bullet->bullet.damage <= 0.0f)
+    {
+        return;
+    }
+
+    Bug* shooter = sim_bug_from_handle(sim, bullet->owner);
+    Bug* target = sim_bug_from_handle(sim, e->owner);
+    if (target)
+    {
+        target->hp -= bullet->bullet.damage;
+        if (shooter) bug_trigger(shooter, UpgradeTrigger_OnHit);
+        bug_trigger(target, UpgradeTrigger_OnDamaged);
+    }
+
+    entity_disable(bullet, CT_Bullet | CT_Collision);
+    tween_sim(handle, sprite.opacity, 0.0f, 0.1f, EASE_OUT, .flags = Tween_Delete);
+
+    EntityHandle dmg = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = str("dmg"),
+        .parent = sim->root,
+        .world.pos = pos,
+        .world.scale = VEC2_ONE,
+        .sprite.text = mrw_format(sim->a, "{.1f}", (f32)bullet->bullet.damage),
+        .sprite.layer = Layer_Debug
+    );
+    tween_sim(dmg, sprite.opacity, 0.0f, 0.5f, EASE_IN);
+    tween_sim(dmg, world.pos.y, 100.0f, 0.6f, EASE_OUT, .flags = Tween_Delete | Tween_Relative);
+}
+
 void sim_tick_collisions(Sim* sim)
 {
     sim->n_collisions = 0;
@@ -403,26 +435,11 @@ void sim_tick_collisions(Sim* sim)
     {
         Collision c = sim->collisions[i];
 
+        Entity *a = c.a; Entity *b = c.b;
+        if (entity_has_swap(&a, &b, CT_Bullet))
         {
-            Entity *a = c.a;
-            Entity *b = c.b;
-            if (entity_has_swap(&a, &b, CT_Bullet))
-            {
-                if (b->collision.group == CollisionGroup_Bug && !entity_handle_eq(a->owner, b->owner) && a->bullet.damage > 0.0f)
-                {
-                    Bug* shooter = sim_bug_from_handle(sim, a->owner);
-                    Bug* target = sim_bug_from_handle(sim, b->owner);
-                    if (target)
-                    {
-                        target->hp -= a->bullet.damage * 100.0f / (100.0f + target->stats.armor);
-                        if (shooter) bug_trigger(shooter, UpgradeTrigger_OnHit);
-                        bug_trigger(target, UpgradeTrigger_OnDamaged);
-                    }
-                    entity_disable(a, CT_Bullet | CT_Collision);
-                    tween_sim(a == c.a ? c.ha : c.hb, sprite.opacity, 0.0f, 0.1f, EASE_OUT, .flags = Tween_Delete);
-                }
-                continue;
-            }
+            sim_on_bullet_collision(sim, vec2_add(c.b->world.pos, vec2_scale(c.normal, c.depth)), a, b, a == c.a ? c.ha : c.hb);
+            continue;
         }
 
         if (c.a->collision.fixed && c.b->collision.fixed) continue;
@@ -492,9 +509,9 @@ void sim_tick_links(Sim* sim)
     }
 }
 
-Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
+Sim sim_create(Scene* scene, Allocator* allocator, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
 {
-    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena };
+    Sim sim = { .scene = scene, .rng = rng, .a = allocator, .root = root, .arena = arena };
     Entity* a = scene_get_entity(scene, arena);
     Transform ps = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
     Transform es = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));

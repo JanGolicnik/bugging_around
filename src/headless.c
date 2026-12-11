@@ -1,3 +1,4 @@
+#include "marrow/alloc.h"
 #define BUGGIN_HEADLESS
 #include "base.c"
 
@@ -114,7 +115,8 @@ void headless_run(HeadlessConfig config)
 
             EntityHandle battle_root = scene_create_entity(&scene, CT_Transform, .name = str("battle"));
 
-            Sim sim = sim_create(&scene, battle_root, player, enemy, arena, &config.rng);
+            mrw_bump_reset(&mem._sim);
+            Sim sim = sim_create(&scene, mem.sim, battle_root, player, enemy, arena, &config.rng);
             sim.skip_ai = true;
 
             SimTickResult result = SimTickResult_None;

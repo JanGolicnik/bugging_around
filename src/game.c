@@ -1,3 +1,4 @@
+#include "marrow/alloc.h"
 #define BUGGIN_GAME
 #include "base.c"
 
@@ -200,7 +201,7 @@ void game_init_loading(void)
         .world.scale = VEC2_ONE,
     );
 
-    tween_game(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World);
+    tween_game(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World, .repeat = -1);
 
     game_fade_in(2.0f);
 
@@ -225,17 +226,19 @@ void game_playing_set_state(PlayingState state)
             {
                 .bug = BugType_Ladybug,
                 .weapons[0] = WeaponType_Cannon2,
-                .n_upgrades = 1,
-                .upgrades[0] = 0,
             };
 
-            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
+            mrw_bump_reset(&mem._sim);
+            game.playing.sim = sim_create(game.scene, mem.sim, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
 
             entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
-            entity_disable(scene_get_entity(game.scene, game.playing.countdown), CT_Hidden);
 
+
+            Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
+            countdown->sprite.text_size = FONT_SIZE * 10.0f;
+            entity_disable(countdown, CT_Hidden);
             game.playing.start_timer = 3.0f;
-            tween_game(game.playing.countdown, world.scale, vec2_splat(0.5f), 1.0f, EASE_IN, Tween_World | Tween_Loop);
+            tween_game(game.playing.countdown, sprite.text_size, FONT_SIZE, 1.0f, EASE_IN, Tween_World, .repeat = 3);
         } break;
         case PlayingState_Picking: {
             entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
@@ -245,7 +248,9 @@ void game_playing_set_state(PlayingState state)
             {
                 Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
                 Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
-                UpgradeInfo* upgrade = &upgrades[stats_pick_upgrade(stats_pick_rarity(&game.rng), &game.rng)];
+                UpgradeInfoId id = stats_pick_upgrade(stats_pick_rarity(&game.rng), &game.rng);
+                UpgradeInfo* upgrade = &upgrades[id];
+                game.playing.upgrades.o[i].id = id;
                 item->sprite.id = SPRITE_ITEM1;
                 description->sprite.text = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
             }
@@ -257,6 +262,7 @@ void game_playing_set_state(PlayingState state)
         case PlayingState_Battle: {
             game.playing.tick_accum = 0.0f;
             game.playing.input = (SimInput){ 0 };
+            entity_disable(scene_get_entity(game.scene, game.playing.sim_timer), CT_Hidden);
         } break;
     }
 }
@@ -338,7 +344,8 @@ void game_init_playing(void)
     game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Hidden, .name = str("countdown"),
         .parent = game.anchors[Anchor_mm],
         .sprite.text_size = FONT_SIZE * 4.0f,
-        .sprite.text_align = TextAlign_Center
+        .sprite.text_align = TextAlign_Center,
+        .sprite.layer = Layer_Debug
     );
 
     game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
@@ -372,9 +379,10 @@ void game_tick_playing(void)
         {
             game.playing.start_timer -= timer.game.dt;
             Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
-            countdown->sprite.text = mrw_format(mem.frame, "{}", (i32) game.playing.start_timer);
+            countdown->sprite.text = mrw_format(mem.frame, "{}", ((i32)game.playing.start_timer + 1));
             if (game.playing.start_timer <= 0.0f)
             {
+                entity_enable(countdown, CT_Hidden);
                 game_playing_set_state(PlayingState_Battle);
             }
         } break;
@@ -386,10 +394,11 @@ void game_tick_playing(void)
                 Entity* u = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
                 FingerId f;
                 if (!is_finger_pressed(&f, .at = u->world.pos, .wh = entity_sprite_size(u))) continue;
+                game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
+
                 Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
                 entity_enable(root, CT_Hidden);
                 game_playing_set_state(PlayingState_Starting);
-                game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
                 break;
             }
         } break;
@@ -406,11 +415,13 @@ void game_tick_playing(void)
                     res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
                     Entity* timer = scene_get_entity(game.scene, game.playing.sim_timer);
-                    timer->sprite.text = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
+                    // timer->sprite.text = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
+                    timer->sprite.text = mrw_format(mem.frame, "{} - {}", (i32)game.playing.sim.player.hp, (i32)game.playing.sim.enemy.hp);
                 }
 
                 if (res != SimTickResult_None)
                 {
+                    entity_enable(scene_get_entity(game.scene, game.playing.sim_timer), CT_Hidden);
                     game_playing_set_state(PlayingState_Picking);
                     break;
                 }

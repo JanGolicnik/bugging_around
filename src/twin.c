@@ -8,10 +8,9 @@ ENUM(TweenFlags, u8) {
     Tween_From = BIT(1),
     Tween_Relative = BIT(2),
     Tween_Bounce = BIT(3),
-    Tween_Loop = BIT(4),
-    Tween_Delete = BIT(5),
-    Tween_Local = BIT(6),
-    Tween_World = BIT(7),
+    Tween_Delete = BIT(4),
+    Tween_Local = BIT(5),
+    Tween_World = BIT(6),
 };
 
 STRUCT(Tween) {
@@ -21,7 +20,7 @@ STRUCT(Tween) {
     Easing ease;
     TweenFlags flags;
     f32 delay, time, duration;
-    i32 bounce;
+    i32 repeat;
     f32 from[4], to[4];
 };
 
@@ -66,7 +65,9 @@ void tweens_update(Tweens* t, Scene* scene, f32 dt)
         }
 
         tween->time += step;
-        f32 progress = clamp(tween->time / tween->duration, 0.0f, 1.0f);
+        f32 progress = tween->duration > 0.0f
+            ? clamp(tween->time / tween->duration, 0.0f, 1.0f)
+            : 1.0f;
         {
             f32 t = mrw_ease(progress, tween->ease);
             for (i32 j = 0; j < tween->count; j++)
@@ -82,20 +83,19 @@ void tweens_update(Tweens* t, Scene* scene, f32 dt)
 
         if (progress >= 1.0f)
         {
-            if (FLAG_HAS(tween->flags, Tween_Loop)) {
-                tween->time = 0;
-                continue;
-            }
+            if (tween->repeat != 0)
+            {
+                if (tween->repeat > 0) tween->repeat--;
 
-            if (FLAG_HAS(tween->flags, Tween_Bounce) && tween->bounce >= 0) {
-                tween->bounce = --tween->bounce == 0 ? -1 : max(tween->bounce, 0);
-                for (i32 j = 0; j < tween->count; j++)
-                {
-                    f32 tmp = tween->from[j];
-                    tween->from[j] = tween->to[j];
-                    tween->to[j] = tmp;
+                if (FLAG_HAS(tween->flags, Tween_Bounce)) {
+                    for (i32 j = 0; j < tween->count; j++) {
+                        f32 tmp = tween->from[j];
+                        tween->from[j] = tween->to[j];
+                        tween->to[j] = tmp;
+                    }
                 }
-                tween->time = tween->duration - tween->time;
+
+                tween->time = tween->duration > 0.0f ? tween->time - tween->duration : 0.0f;
                 continue;
             }
 
