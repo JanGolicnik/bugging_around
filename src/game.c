@@ -232,8 +232,10 @@ void game_playing_set_state(PlayingState state)
             game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
 
             entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
+            entity_disable(scene_get_entity(game.scene, game.playing.countdown), CT_Hidden);
 
             game.playing.start_timer = 3.0f;
+            tween_game(game.playing.countdown, world.scale, vec2_splat(0.5f), 1.0f, EASE_IN, Tween_World | Tween_Loop);
         } break;
         case PlayingState_Picking: {
             entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
@@ -333,6 +335,12 @@ void game_init_playing(void)
         .sprite.text_align = TextAlign_Center
     );
 
+    game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Hidden, .name = str("countdown"),
+        .parent = game.anchors[Anchor_mm],
+        .sprite.text_size = FONT_SIZE * 4.0f,
+        .sprite.text_align = TextAlign_Center
+    );
+
     game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
 
     game_playing_set_state(PlayingState_Starting);
@@ -363,7 +371,12 @@ void game_tick_playing(void)
         case PlayingState_Starting:
         {
             game.playing.start_timer -= timer.game.dt;
-            if (game.playing.start_timer <= 0.0f) game_playing_set_state(PlayingState_Battle);
+            Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
+            countdown->sprite.text = mrw_format(mem.frame, "{}", (i32) game.playing.start_timer);
+            if (game.playing.start_timer <= 0.0f)
+            {
+                game_playing_set_state(PlayingState_Battle);
+            }
         } break;
 
         case PlayingState_Picking:
