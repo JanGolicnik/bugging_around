@@ -47,6 +47,8 @@ struct {
         EntityHandle root;
         EntityHandle sim_root;
         EntityHandle stump;
+        EntityHandle sim_timer;
+        EntityHandle countdown;
         f32 tick_accum;
         bool fast_mode;
         FingerId fast_mode_finger;
@@ -123,7 +125,7 @@ void game_tick_dpad(void)
             entity_apply_local(pad);
         }
     }
-    else if (is_finger_down(&game.playing.dpad.finger, .at = game_anchor(Anchor_mb), .wh = vec2_xy(draw_width(), 500.0f)))
+    else if (is_finger_down(&game.playing.dpad.finger, .at = game_anchor(Anchor_mb), .wh = vec2_xy(draw_width(), 1000.0f)))
     {
         finger_consume(game.playing.dpad.finger);
         Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
@@ -140,21 +142,32 @@ void game_tick_dpad(void)
 
 void game_tick_reels(void)
 {
-    if (is_finger_down(&game.playing.fast_mode_finger, .at = game_anchor(Anchor_rm), .wh = vec2_xy(200.0f, draw_height())))
+    if ((game.playing.fast_mode = is_finger_down(&game.playing.fast_mode_finger, .at = game_anchor(Anchor_rm), .wh = vec2_xy(200.0f, draw_height()), .length = 0.5f)))
     {
         finger_consume(game.playing.fast_mode_finger);
-        game.playing.fast_mode = true;
-    }
-    else
-    {
-        game.playing.fast_mode = false;
     }
 }
 
-void game_tick_ui(void)
+void game_playing_tick_ui(void)
 {
-    game_tick_dpad();
-    game_tick_reels();
+    switch (game.playing.state)
+    {
+        case PlayingState_Starting:
+        {
+            game_tick_dpad();
+            game_tick_reels();
+        } break;
+
+        case PlayingState_Picking:
+        {
+        } break;
+
+        case PlayingState_Battle:
+        {
+            game_tick_dpad();
+            game_tick_reels();
+        } break;
+    }
 }
 
 void game_fade_in(f32 delay)
@@ -224,6 +237,7 @@ void game_playing_set_state(PlayingState state)
         } break;
         case PlayingState_Picking: {
             entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
+            entity_disable(scene_get_entity(game.scene, game.playing.upgrades.root), CT_Hidden);
 
             for (u32 i = 0; i < 3; i++)
             {
@@ -237,7 +251,6 @@ void game_playing_set_state(PlayingState state)
             Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
             root->local.pos.y = 0;
             entity_apply_local(root);
-            // tween_game(game.playing.upgrades.root, local.pos.y, 500, 2.0f, EASE_OUT, Tween_Local);
         } break;
         case PlayingState_Battle: {
             game.playing.tick_accum = 0.0f;
@@ -288,7 +301,7 @@ void game_init_playing(void)
         );
     }
 
-    game.playing.upgrades.root = scene_create_entity(game.scene, CT_Transform, .name = str("upgrades"),
+    game.playing.upgrades.root = scene_create_entity(game.scene, CT_Transform | CT_Hidden, .name = str("upgrades"),
         .parent = game.anchors[Anchor_mm],
         .world.pos.y = -draw_height() - 500,
         .world.scale = VEC2_ONE
@@ -312,7 +325,15 @@ void game_init_playing(void)
         );
     }
 
-    game.playing.player = (Loadout) { .bug = BugType_Stinkbug };
+    game.playing.sim_timer = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("sim_timer"),
+        .parent = game.anchors[Anchor_mt],
+        .local.pos.y = -200.0f,
+        .local.scale = VEC2_ONE,
+        .sprite.text_size = FONT_SIZE * 2.0f,
+        .sprite.text_align = TextAlign_Center
+    );
+
+    game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
 
     game_playing_set_state(PlayingState_Starting);
 }
@@ -335,7 +356,7 @@ void game_tick_menu(void)
 
 void game_tick_playing(void)
 {
-    game_tick_ui();
+    game_playing_tick_ui();
 
     switch (game.playing.state)
     {
@@ -347,14 +368,16 @@ void game_tick_playing(void)
 
         case PlayingState_Picking:
         {
-            if (is_any_finger_pressed())
+            for (u32 i = 0; i < 3; i++)
             {
+                Entity* u = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
+                FingerId f;
+                if (!is_finger_pressed(&f, .at = u->world.pos, .wh = entity_sprite_size(u))) continue;
                 Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
-                root->local.pos.y = -draw_height();
-                entity_apply_local(root);
-                // tween_game(game.playing.upgrades.root, world.pos.y, -draw_height(), 2.0f, EASE_OUT, Tween_World);
+                entity_enable(root, CT_Hidden);
                 game_playing_set_state(PlayingState_Starting);
-                // game_playing_set_state(PlayingState_Picking);
+                game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
+                break;
             }
         } break;
 
@@ -369,6 +392,8 @@ void game_tick_playing(void)
                 {
                     res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
+                    Entity* timer = scene_get_entity(game.scene, game.playing.sim_timer);
+                    timer->sprite.text = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
                 }
 
                 if (res != SimTickResult_None)
@@ -395,8 +420,6 @@ void game_tick(void)
             game_tick_playing();
             break;
     }
-
-    timer.game.tick++;
 }
 
 void game_update(void)
@@ -408,7 +431,6 @@ void game_update(void)
     draw.scaling = 2.0f;
     draw_set_size(1179 / 2, 2556 /2);
 
-    time_update_game();
     tweens_update(&tweens.game, game.scene, timer.game.dt);
 
     RIPPLE( FORM( .width = FROM_CHILD, .height = FROM_CHILD), RECT( .color = RIPPLE_RGBA(0x2e2e2ebf), .radiusBR = .15f ) )
@@ -420,6 +442,8 @@ void game_update(void)
     }
 
     draw_scene(game.scene, timer.game.time);
+
+    time_update_game();
 }
 
 void game_destroy(void)
@@ -526,6 +550,8 @@ bool game_init(void)
 
     // game_init_loading();
     game_init_playing();
+
+    time_update_game();
 
     return true;
 }

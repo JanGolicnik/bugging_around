@@ -369,10 +369,10 @@ void draw_scene(Scene* scene, f32 time)
         u32 n_sprites_per_layer[Layer_Count] = { 0 };
         {
             EntityIter iter = { .include = CT_Sprite };
-            while (scene_next_entity(scene, &iter))
+            while (scene_tree_next_entity(scene, &iter))
             {
                 Entity* e = iter.entity;
-                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_n_sprites(e->sprite.text) : 1;
+                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_n_sprites(e->sprite.text) : (e->sprite.id ? 1 : 0);
             }
         }
         u32 layer_offset[Layer_Count] = { 0 };
@@ -386,7 +386,7 @@ void draw_scene(Scene* scene, f32 time)
         vektor_ensure(draw.instances, offset);
         draw.instances.n_items = offset;
         EntityIter iter = { .include = CT_Sprite };
-        while (scene_next_entity(scene, &iter))
+        while (scene_tree_next_entity(scene, &iter))
         {
             Entity* e = iter.entity;
             f32 text_scale = e->sprite.text_size / FONT_BASE_SIZE;
@@ -444,13 +444,13 @@ void draw_scene(Scene* scene, f32 time)
                 f32 shift = -pos.x * align;
                 shift_instances((InstanceSlice)slice_range(out, line_i, *count), shift * ex.x, shift * ex.y);
 
-                if (e->sprite.text_align == TEXT_ALIGN_CENTER)
+                if (e->sprite.text_align == TextAlign_Center)
                 {
                     f32 dy = ((f32)(n_lines - 1) * line_height - (draw.font.ascent + draw.font.descent) * text_scale) * 0.5f;
                     shift_instances((InstanceSlice)slice_range(out, text_i, *count), dy * ey.x, dy * ey.y);
                 }
             }
-            else
+            else if (e->sprite.id != SPRITE_NONE)
             {
                 out[(*count)++] = base;
             }

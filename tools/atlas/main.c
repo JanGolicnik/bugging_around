@@ -267,7 +267,7 @@ static void write_header(SpriteSlice sprites, i32 pages, cstr dir) {
     for (u32 i = 0; i < n_names; i++) printfb(f, "    SpriteTag{},\n", names[i]);
     printfb(f, "    SpriteTag_Count\n} SpriteTag;\n\n");
 
-    printfb(f, "typedef enum %{\n SPRITE_NONE = -1, \n");
+    printfb(f, "typedef enum %{\n SPRITE_NONE = 0, \n");
     slice_for_each(sprites, s, Sprite) printfb(f, "    SPRITE_{},\n", s->ident);
     printfb(f, "    SPRITE_COUNT\n} SpriteId;\n\n");
 
@@ -287,7 +287,7 @@ static void write_header(SpriteSlice sprites, i32 pages, cstr dir) {
             printfb(f, "    %{ SpriteTag{}, %{%{{}, {}}}, {}, {} },\n", s->tags[i].name, s->tags[i].x, s->tags[i].y, s->tags[i].rot, s->tags[i].radius);
     printfb(f, "};\n\n");
 
-    printfb(f, "static SpriteInfo sprites[SPRITE_COUNT] = %{\n");
+    printfb(f, "static SpriteInfo sprites[SPRITE_COUNT] = %{ %{0},\n");
     u32 tag_i = 0;
     slice_for_each(sprites, s, Sprite) {
         printfb(f, "    %{ {}, {}, {}, ", s->page, s->x, s->y);

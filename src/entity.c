@@ -18,9 +18,9 @@ ENUM(Component, u16) {
 
 ENUM(TextAlign, u16)
 {
-    TEXT_ALIGN_LEFT,
-    TEXT_ALIGN_CENTER,
-    TEXT_ALIGN_RIGHT,
+    TextAlign_Leftj,
+    TextAlign_Center,
+    TextAlign_Right,
 };
 f32 text_align[] = {0.0f, 0.5f, 1.0f};
 

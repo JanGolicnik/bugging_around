@@ -29,16 +29,53 @@ STRUCT(EntityIter) {
     Component exclude;
 };
 
+static bool entity_iter_match(EntityIter* iter, Component comps) {
+    if (FLAG_HAS_ANY(comps, iter->exclude)) return false;
+    if (iter->any && FLAG_HAS_ANY(comps, iter->any)) return true;
+    return FLAG_HAS_ALL(comps, iter->include);
+}
+
 bool scene_next_entity(Scene* scene, EntityIter* iter) {
     FLAG_SET(iter->exclude, CT_Hidden);
     FLAG_CLEAR(iter->exclude, iter->include);
     while (genarr_next_valid(scene->entities, iter)) {
-        Component comps = iter->entity->components;
-        if (FLAG_HAS_ANY(comps, iter->exclude)) continue;
-        if (iter->any && FLAG_HAS_ANY(comps, iter->any)) return true;
-        if (!FLAG_HAS_ALL(comps, iter->include)) continue;
-        return true;
+        if (entity_iter_match(iter, iter->entity->components)) return true;
     }
+    return false;
+}
+
+EntityHandle scene_tree_successor(Scene* scene, EntityIter* iter, EntityHandle h) {
+    Entity* e = scene_get_entity(scene, h);
+    bool hidden = entity_has(e, CT_Hidden) && FLAG_HAS(iter->exclude, CT_Hidden);
+    if (!hidden && e->first_child.valid) return e->first_child;
+
+    mrw_loop {
+        if (e->next_sibling.valid) return e->next_sibling;
+        if (!e->parent.valid)      return (EntityHandle){ 0 };
+        e = scene_get_entity(scene, e->parent);
+    }
+}
+
+bool scene_tree_next_entity(Scene* scene, EntityIter* iter) {
+    if (!iter->handle.valid) {
+        FLAG_SET(iter->exclude, CT_Hidden);
+        FLAG_CLEAR(iter->exclude, iter->include);
+        iter->handle = scene->root;
+    }
+
+    iter->handle = scene_tree_successor(scene, iter, iter->handle);
+
+    while (iter->handle.valid) {
+        Entity* e = scene_get_entity(scene, iter->handle);
+        if (entity_iter_match(iter, e->components)) {
+            iter->entity = e;
+            return true;
+        }
+        iter->handle = scene_tree_successor(scene, iter, iter->handle);
+    }
+
+    iter->handle = (EntityHandle){ 0 };
+    iter->entity = nullptr;
     return false;
 }
 

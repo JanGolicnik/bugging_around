@@ -20,10 +20,8 @@ struct {
 STRUCT(FingerQuery)
 {
     vec2s at;
-    union {
-        f32 radius;
-        vec2s wh;
-    };
+    f32 radius;
+    vec2s wh;
     f32 length;
 };
 
@@ -42,8 +40,9 @@ bool finger_in_area(const Finger* f, const FingerQuery* q)
     }
     if (vec2_len2(q->wh) > 0.0f)
     {
-        return f->x > q->at.x - q->wh.x * 0.5f && f->x < q->at.x + q->wh.x * 0.5f
-            && f->y > q->at.y - q->wh.y * 0.5f && f->y < q->at.y + q->wh.y * 0.5f;
+        vec2s wh = vec2_scale(q->wh, 0.5f);
+        return f->x > q->at.x - wh.x && f->x < q->at.x + wh.x
+            && f->y > q->at.y - wh.y && f->y < q->at.y + wh.y;
     }
     return true;
 }
@@ -102,19 +101,12 @@ bool _is_finger_pressed(FingerId* out, const FingerQuery* q)
 
 bool _is_finger_down(FingerId* out, const FingerQuery* q)
 {
-    if (q->length == 0.0f)
-    {
-        if (out->valid && genarr_is(input.fingers, *out)) return true;
-        return _is_finger_pressed(out, q);
-    }
-
-    if (out->valid)
-    {
-        Finger* f = genarr_get(input.fingers, *out);
-        if (!f || !finger_in_area(f, q)) *out = (FingerId){ 0 };
-    }
     if (!out->valid && !_is_finger_pressed(out, q)) return false;
     Finger* f = genarr_get(input.fingers, *out);
+    if (!f) {
+        *out = (FingerId){ 0 };
+        return false;
+    }
     return timer.game.time - f->down_time >= q->length;
 }
 

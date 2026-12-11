@@ -25,4 +25,5 @@ void time_update_game(void)
         timer.game.dt_accum -= 1.0f;
     }
     timer.game.time = now;
+    timer.game.tick++;
 }
