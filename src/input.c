@@ -5,7 +5,8 @@ STRUCT(Finger)
 {
     SDL_FingerID id;
     f32 x, y;
-    u64 down_at;
+    f32 down_time;
+    u64 consumed_at;
 };
 
 typedef GENARR_ITER_ALIAS(Finger, f) FingerIter;
@@ -16,11 +17,41 @@ struct {
     RippleContext ripple;
 } input;
 
-void input_on_finger(u32 id, f32 x, f32 y, bool down, bool motion)
+STRUCT(FingerQuery)
 {
-    // find existing finger
+    vec2s at;
+    union {
+        f32 radius;
+        vec2s wh;
+    };
+    f32 length;
+};
+
+bool _finger_pressed_now(const Finger* f)
+{
+    return f->down_time == timer.game.time && f->consumed_at != timer.game.tick;
+}
+
+bool finger_in_area(const Finger* f, const FingerQuery* q)
+{
+    if (q->radius > 0.f)
+    {
+        f32 dx = f->x - q->at.x;
+        f32 dy = f->y - q->at.y;
+        return dx * dx + dy * dy < q->radius * q->radius;
+    }
+    if (vec2_len2(q->wh) > 0.0f)
+    {
+        return f->x > q->at.x - q->wh.x * 0.5f && f->x < q->at.x + q->wh.x * 0.5f
+            && f->y > q->at.y - q->wh.y * 0.5f && f->y < q->at.y + q->wh.y * 0.5f;
+    }
+    return true;
+}
+
+void input_on_finger(SDL_FingerID id, f32 x, f32 y, bool down, bool motion)
+{
     Finger* f = nullptr;
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
+    FingerIter iter = { 0 };
     while (genarr_next_valid(input.fingers, &iter))
     {
         if (iter.f->id != id) continue;
@@ -28,120 +59,85 @@ void input_on_finger(u32 id, f32 x, f32 y, bool down, bool motion)
         break;
     }
 
-    // on down add / update already existing
-    if (down)
-    {
-        if (!f)
-        {
+    if (down) {
+        if (!f) {
             FingerId h = genarr_add(input.fingers, (Finger){ .id = id });
             f = genarr_get(input.fingers, h);
         }
-        f->down_at = timer.game.tick;
+        f->down_time   = timer.game.time;
+        f->consumed_at = UINT64_MAX;
         f->x = x; f->y = y;
         return;
     }
 
-    // if finger doesnt exist then we dont do anything
     if (!f) return;
 
-    if (motion)
-    {
+    if (motion) {
         f->x = x;
         f->y = y;
         return;
     }
 
-    mrw_debug("REMOVING FINGER !!!");
     genarr_remove(input.fingers, iter.handle);
 }
 
-void finger_consume(FingerId finger)
+void finger_consume(FingerId id)
 {
-    Finger* f = genarr_get(input.fingers, finger);
-    if (!f) return;
-    f->down_at--;
+    Finger* f = genarr_get(input.fingers, id);
+    if (f) f->consumed_at = timer.game.tick;
 }
 
-bool is_finger_down_around(f32 x, f32 y, f32 radius, FingerId* out)
+bool _is_finger_pressed(FingerId* out, const FingerQuery* q)
 {
+    *out = (FingerId){ 0 };
+    FingerIter it = { 0 };
+    while (genarr_next_valid(input.fingers, &it))
+    {
+        if (!_finger_pressed_now(it.f) || !finger_in_area(it.f, q)) continue;
+        *out = it.handle;
+        return true;
+    }
+    return false;
+}
+
+bool _is_finger_down(FingerId* out, const FingerQuery* q)
+{
+    if (q->length == 0.0f)
+    {
+        if (out->valid && genarr_is(input.fingers, *out)) return true;
+        return _is_finger_pressed(out, q);
+    }
+
     if (out->valid)
     {
-        if (!genarr_is(input.fingers, *out)) *out = (FingerId){ 0 };
-        return out->valid;
+        Finger* f = genarr_get(input.fingers, *out);
+        if (!f || !finger_in_area(f, q)) *out = (FingerId){ 0 };
     }
-
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter))
-    {
-        Finger* f = iter.f;
-        if (f->down_at == timer.game.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
-        {
-            *out = iter.handle;
-            break;
-        }
-    }
-    return out->valid;
+    if (!out->valid && !_is_finger_pressed(out, q)) return false;
+    Finger* f = genarr_get(input.fingers, *out);
+    return timer.game.time - f->down_time >= q->length;
 }
 
-bool is_finger_down_in(vec2s min, vec2s max, FingerId* out)
-{
-    if (out->valid)
-    {
-        if (!genarr_is(input.fingers, *out)) *out = (FingerId){ 0 };
-        return out->valid;
-    }
-
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter))
-    {
-        Finger* f = iter.f;
-        if (f->down_at != timer.game.tick) continue;
-        if (f->x > min.x && f->x < max.x && f->y > min.y && f->y < max.y)
-        {
-            *out = iter.handle;
-            break;
-        }
-    }
-    return out->valid;
-}
+#define is_finger_pressed(out, ...) _is_finger_pressed((out), &(FingerQuery){ __VA_ARGS__ })
+#define is_finger_down(out, ...)    _is_finger_down((out),    &(FingerQuery){ __VA_ARGS__ })
 
 bool is_any_finger_pressed(void)
 {
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter)) if (iter.f->down_at == timer.game.tick) return true;
+    FingerIter it = { 0 };
+    while (genarr_next_valid(input.fingers, &it))
+        if (_finger_pressed_now(it.f)) return true;
     return false;
 }
 
 bool is_any_finger_down(void)
 {
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter)) return true;
-    return false;
+    FingerIter it = { 0 };
+    return genarr_next_valid(input.fingers, &it);
 }
 
-bool is_finger_pressed_at(f32 x, f32 y, f32 radius, FingerId* id)
-{
-    GENARR_ITER_ALIAS(Finger, f) iter = { 0 };
-    while (genarr_next_valid(input.fingers, &iter))
-    {
-        Finger* f = iter.f;
-        if (f->down_at == timer.game.tick && vec2_norm((vec2s){{ f->x - x, f->y - y }}) < radius)
-        {
-            *id = iter.handle;
-            return true;
-        }
-    }
-    return false;
-}
-
-bool is_finger_down(FingerId id)
+bool finger_alive(FingerId id)
 {
     return genarr_is(input.fingers, id);
-}
-
-bool is_finger_up(FingerId id)
-{
-    return !is_finger_down(id);
 }
 
 vec2s finger_pos(FingerId id)

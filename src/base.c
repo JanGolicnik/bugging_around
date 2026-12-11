@@ -33,12 +33,16 @@
 
 #define VEC2_ONE  GLMS_VEC2_ONE
 #define VEC2_ZERO GLMS_VEC2_ZERO
-#define VEC2_X  (vec2s){{ 1.0f, 0.0f}}
-#define VEC2_NEG_X  (vec2s){{ -1.0f, 0.0f}}
-#define VEC2_Y  (vec2s){{ 0.0f, 1.0f}}
-#define VEC2_NEG_Y  (vec2s){{ 0.0f, -1.0f}}
+#define VEC2_X  (vec2s){{ 1.0f, 0.0f }}
+#define VEC2_NEG_X  (vec2s){{ -1.0f, 0.0f }}
+#define VEC2_Y  (vec2s){{ 0.0f, 1.0f }}
+#define VEC2_NEG_Y  (vec2s){{ 0.0f, -1.0f }}
 
-#define vec2_splat(val)  (vec2s){{ val, val}}
+#define vec2_x(val)  (vec2s){{ val, 0.0f }}
+#define vec2_y(val)  (vec2s){{ 0.0f, val }}
+#define vec2_xy(x, y)  (vec2s){{ x, y }}
+
+#define vec2_splat(val)  (vec2s){{ val, val }}
 
 #define VEC3_ONE  GLMS_VEC3_ONE
 #define VEC3_ZERO GLMS_VEC3_ZERO

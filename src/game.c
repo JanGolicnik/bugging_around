@@ -1,4 +1,3 @@
-#include "atlas.h"
 #define BUGGIN_GAME
 #include "base.c"
 
@@ -49,6 +48,8 @@ struct {
         EntityHandle sim_root;
         EntityHandle stump;
         f32 tick_accum;
+        bool fast_mode;
+        FingerId fast_mode_finger;
         SimInput input;
 
         struct {
@@ -107,11 +108,11 @@ vec2s game_anchor(Anchor a)
     return scene_get_entity(game.scene, game.anchors[a])->world.pos;
 }
 
-void game_tick_ui(void)
+void game_tick_dpad(void)
 {
     f32 dpad_radius = entity_sprite_size(scene_get_entity(game.scene, game.playing.dpad.bg)).x * .5f;
     Entity* pad = scene_get_entity(game.scene, game.playing.dpad.pad);
-    if (is_finger_down_around(pad->world.pos.x, pad->world.pos.y, dpad_radius, &game.playing.dpad.finger))
+    if (is_finger_down(&game.playing.dpad.finger, .at = pad->world.pos, .radius = dpad_radius))
     {
         finger_consume(game.playing.dpad.finger);
         pad->world.pos = finger_pos(game.playing.dpad.finger);
@@ -122,7 +123,7 @@ void game_tick_ui(void)
             entity_apply_local(pad);
         }
     }
-    else if (is_finger_down_in(game_anchor(Anchor_lb), vec2_add(game_anchor(Anchor_rb), (vec2s){{ 0.0f, 500.0f }}), &game.playing.dpad.finger))
+    else if (is_finger_down(&game.playing.dpad.finger, .at = game_anchor(Anchor_mb), .wh = vec2_xy(draw_width(), 500.0f)))
     {
         finger_consume(game.playing.dpad.finger);
         Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
@@ -135,6 +136,25 @@ void game_tick_ui(void)
     }
 
     game.playing.input.move = vec2_normalize(pad->local.pos);
+}
+
+void game_tick_reels(void)
+{
+    if (is_finger_down(&game.playing.fast_mode_finger, .at = game_anchor(Anchor_rm), .wh = vec2_xy(200.0f, draw_height())))
+    {
+        finger_consume(game.playing.fast_mode_finger);
+        game.playing.fast_mode = true;
+    }
+    else
+    {
+        game.playing.fast_mode = false;
+    }
+}
+
+void game_tick_ui(void)
+{
+    game_tick_dpad();
+    game_tick_reels();
 }
 
 void game_fade_in(f32 delay)
@@ -341,11 +361,11 @@ void game_tick_playing(void)
         case PlayingState_Battle:
         {
             game.playing.tick_accum = min(game.playing.tick_accum + timer.game.dt, 10 * SIM_DT);
-            u32 n_ticks = is_any_finger_down() ? 10 : 1;
             while (game.playing.tick_accum >= SIM_DT) {
                 game.playing.tick_accum -= SIM_DT;
+                u32 tick_rate = game.playing.fast_mode ? 10 : 1;
                 SimTickResult res = 0;
-                for (u32 i = 0; i < n_ticks; i++)
+                for (u32 i = 0; i < tick_rate; i++)
                 {
                     res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
@@ -407,6 +427,12 @@ void game_destroy(void)
     return;
 }
 
+static vec2s window_to_draw(f32 x, f32 y)
+{
+    vec2s size = draw_size();
+    return (vec2s){{ x * draw.scaling - size.x * 0.5f, size.y * 0.5f - y * draw.scaling }};
+}
+
 SDL_AppResult game_on_event(SDL_Event* e)
 {
     switch (e->type) {
@@ -424,27 +450,49 @@ SDL_AppResult game_on_event(SDL_Event* e)
         } break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        case SDL_EVENT_MOUSE_BUTTON_UP:
-        case SDL_EVENT_MOUSE_MOTION:
-        case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
-            vec2s size = draw_size();
-
+        case SDL_EVENT_MOUSE_BUTTON_UP: {
             bool down = e->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-            bool motion = e->type == SDL_EVENT_MOUSE_MOTION;
-            ripple_on_mouse_event(&input.ripple, (RippleMouseEvent) {
-                .type = motion ? RippleEventType_MouseMove : (down ? RippleEventType_MousePress : RippleEventType_MouseRelease), .button = 0,
-                .x = e->motion.x, .y = e->motion.y
+            ripple_on_mouse_event(&input.ripple, (RippleMouseEvent){
+                .type = down ? RippleEventType_MousePress : RippleEventType_MouseRelease,
+                .button = 0, .x = e->button.x, .y = e->button.y
             });
+            if (e->button.which == SDL_TOUCH_MOUSEID) break;
+            vec2s p = window_to_draw(e->button.x, e->button.y);
+            input_on_finger(1, p.x, p.y, down, false);
+        } break;
 
-            input_on_finger(1, e->motion.x * draw.scaling - size.x * 0.5f, size.y * 0.5f - e->motion.y * draw.scaling, down, motion);
+        case SDL_EVENT_MOUSE_MOTION: {
+            ripple_on_mouse_event(&input.ripple, (RippleMouseEvent){
+                .type = RippleEventType_MouseMove,
+                .button = 0, .x = e->motion.x, .y = e->motion.y
+            });
+            if (e->motion.which == SDL_TOUCH_MOUSEID) break;
+            vec2s p = window_to_draw(e->motion.x, e->motion.y);
+            input_on_finger(1, p.x, p.y, false, true);
+        } break;
+
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: {
+            f32 mx, my;
+            if (SDL_GetMouseState(&mx, &my) & SDL_BUTTON_LMASK)
+            {
+                ripple_on_mouse_event(&input.ripple, (RippleMouseEvent){
+                    .type = RippleEventType_MouseRelease,
+                    .button = 0, .x = mx, .y = my
+                });
+            }
+            input_on_finger(1, 0.f, 0.f, false, false);
         } break;
 
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_UP:
         case SDL_EVENT_FINGER_CANCELED: {
-            i32 w, h; SDL_GetWindowSizeInPixels(draw.window, &w, &h);
-            input_on_finger(e->tfinger.fingerID, (e->tfinger.x - 0.5f) * w, (e->tfinger.y - 0.5f) * h, e->type == SDL_EVENT_FINGER_DOWN, e->type == SDL_EVENT_FINGER_MOTION);
+            vec2s size = draw_size();
+            input_on_finger(e->tfinger.fingerID,
+                (e->tfinger.x - 0.5f) * size.x,
+                (0.5f - e->tfinger.y) * size.y,
+                e->type == SDL_EVENT_FINGER_DOWN,
+                e->type == SDL_EVENT_FINGER_MOTION);
         } break;
 
         case SDL_EVENT_KEY_DOWN:
