@@ -228,8 +228,7 @@ void game_playing_set_state(PlayingState state)
                 .weapons[0] = WeaponType_Cannon2,
             };
 
-            mrw_bump_reset(&mem._sim);
-            game.playing.sim = sim_create(game.scene, mem.sim, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
+            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
 
             entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
 
@@ -247,12 +246,9 @@ void game_playing_set_state(PlayingState state)
             for (u32 i = 0; i < 3; i++)
             {
                 Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
-                Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
                 UpgradeInfoId id = stats_pick_upgrade(stats_pick_rarity(&game.rng), &game.rng);
-                UpgradeInfo* upgrade = &upgrades[id];
                 game.playing.upgrades.o[i].id = id;
                 item->sprite.id = SPRITE_ITEM1;
-                description->sprite.text = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
             }
 
             Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
@@ -327,13 +323,13 @@ void game_init_playing(void)
             .parent = box,
             .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_item)
         );
-        game.playing.upgrades.o[i].description = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("upgrade_description"),
+        game.playing.upgrades.o[i].description = scene_create_entity(game.scene, CT_Transform | CT_Text, .name = str("upgrade_description"),
             .parent = box,
             .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_description)
         );
     }
 
-    game.playing.sim_timer = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("sim_timer"),
+    game.playing.sim_timer = scene_create_entity(game.scene, CT_Transform | CT_Text, .name = str("sim_timer"),
         .parent = game.anchors[Anchor_mt],
         .local.pos.y = -200.0f,
         .local.scale = VEC2_ONE,
@@ -341,7 +337,7 @@ void game_init_playing(void)
         .sprite.text_align = TextAlign_Center
     );
 
-    game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Sprite | CT_Hidden, .name = str("countdown"),
+    game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("countdown"),
         .parent = game.anchors[Anchor_mm],
         .sprite.text_size = FONT_SIZE * 4.0f,
         .sprite.text_align = TextAlign_Center,
@@ -379,7 +375,7 @@ void game_tick_playing(void)
         {
             game.playing.start_timer -= timer.game.dt;
             Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
-            countdown->sprite.text = mrw_format(mem.frame, "{}", ((i32)game.playing.start_timer + 1));
+            countdown->text.s = mrw_format(mem.frame, "{}", ((i32)game.playing.start_timer + 1));
             if (game.playing.start_timer <= 0.0f)
             {
                 entity_enable(countdown, CT_Hidden);
@@ -391,6 +387,10 @@ void game_tick_playing(void)
         {
             for (u32 i = 0; i < 3; i++)
             {
+                UpgradeInfo* upgrade = &upgrades[game.playing.upgrades.o[i].id];
+                Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
+                description->text.s = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
+
                 Entity* u = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
                 FingerId f;
                 if (!is_finger_pressed(&f, .at = u->world.pos, .wh = entity_sprite_size(u))) continue;
@@ -415,8 +415,7 @@ void game_tick_playing(void)
                     res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
                     Entity* timer = scene_get_entity(game.scene, game.playing.sim_timer);
-                    // timer->sprite.text = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
-                    timer->sprite.text = mrw_format(mem.frame, "{} - {}", (i32)game.playing.sim.player.hp, (i32)game.playing.sim.enemy.hp);
+                    timer->text.s = mrw_format(mem.frame, "{}\n{} - {}", (i32)(30.0f - game.playing.sim.time), (i32)game.playing.sim.player.hp, (i32)game.playing.sim.enemy.hp);
                 }
 
                 if (res != SimTickResult_None)

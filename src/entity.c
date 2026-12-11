@@ -5,20 +5,21 @@ ENUM(Component, u16) {
     CT_Transform = BIT(0),
     CT_Hidden = BIT(1),
     CT_Sprite = BIT(2),
-    CT_Collision = BIT(3),
-    CT_Ui = BIT(4),
-    CT_Bug = BIT(5),
-    CT_BugLegs = BIT(6),
-    CT_Leg = BIT(7),
-    CT_Link = BIT(8),
-    CT_Turret = BIT(9),
-    CT_Bullet = BIT(10),
-    CT_Barrel = BIT(11),
+    CT_Text = BIT(3),
+    CT_Collision = BIT(4),
+    CT_Ui = BIT(5),
+    CT_Bug = BIT(6),
+    CT_BugLegs = BIT(7),
+    CT_Leg = BIT(8),
+    CT_Link = BIT(9),
+    CT_Turret = BIT(10),
+    CT_Bullet = BIT(11),
+    CT_Barrel = BIT(12),
 };
 
 ENUM(TextAlign, u16)
 {
-    TextAlign_Leftj,
+    TextAlign_Left,
     TextAlign_Center,
     TextAlign_Right,
 };
@@ -79,6 +80,31 @@ STRUCT(CollisionC)
 
 typedef struct Entity Entity;
 
+#define TEXT_EM(val) (FONT_SIZE * val)
+
+#define TEXT_SSO_SIZE (sizeof(str) - 1)
+
+STRUCT(SpriteTextC)
+{
+    vec4s tint;
+    f32 opacity;
+    Layer layer;
+    union {
+        struct {
+            SpriteId id;
+        };
+        struct {
+            f32 text_size;
+            TextAlign text_align;
+            bool sso;
+            union {
+                str s;
+                char buf[TEXT_SSO_SIZE];
+            };
+        };
+    };
+};
+
 STRUCT(Entity) {
     str name;
     Scene* scene;
@@ -90,22 +116,12 @@ STRUCT(Entity) {
 
     Transform local, world;
 
-    // TODO: probably split into Drawable, Sprite, Text
-    struct {
-        SpriteId id;
-        Layer layer;
-        f32 opacity;
-        f32 text_size;
-        str text;
-        vec4s tint;
-        TextAlign text_align;
-    } sprite;
+    union {
+        SpriteTextC sprite;
+        SpriteTextC text;
+    };
 
     CollisionC collision;
-
-    struct UiC {
-        bool _;
-    } ui;
 
     struct {
         vec2s target;
@@ -183,4 +199,15 @@ bool entity_has_swap(Entity** a, Entity** b, Component ca)
         return true;
     }
     return false;
+}
+
+void entity_set_text_sso(Entity* e, str s) {
+    u32 len = slice_size(s);
+    if (len >= TEXT_SSO_SIZE) mrw_abort("doesnt fit in sso");
+    buf_copy(e->text.buf, s.start, len);
+    e->text.buf[len] = 0;
+}
+
+str entity_get_text(Entity* e) {
+    return e->text.sso ? str(e->text.buf) : e->text.s;
 }

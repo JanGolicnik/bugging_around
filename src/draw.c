@@ -1,4 +1,3 @@
-#include "marrow/marrow.h"
 #define BUGGIN_DRAW
 #include "base.c"
 
@@ -368,11 +367,12 @@ void draw_scene(Scene* scene, f32 time)
 
         u32 n_sprites_per_layer[Layer_Count] = { 0 };
         {
-            EntityIter iter = { .include = CT_Sprite };
+            EntityIter iter = { .include = CT_Sprite | CT_Text};
             while (scene_tree_next_entity(scene, &iter))
             {
                 Entity* e = iter.entity;
-                n_sprites_per_layer[e->sprite.layer] += e->sprite.text.start ? draw_text_n_sprites(e->sprite.text) : (e->sprite.id ? 1 : 0);
+                str text = entity_get_text(e);
+                n_sprites_per_layer[e->sprite.layer] += entity_has(e, CT_Text) ? draw_text_n_sprites(text) : (e->sprite.id ? 1 : 0);
             }
         }
         u32 layer_offset[Layer_Count] = { 0 };
@@ -385,14 +385,13 @@ void draw_scene(Scene* scene, f32 time)
         buf_set(n_sprites_per_layer, 0, array_size(n_sprites_per_layer));
         vektor_ensure(draw.instances, offset);
         draw.instances.n_items = offset;
-        EntityIter iter = { .include = CT_Sprite };
+        EntityIter iter = { .include = CT_Sprite | CT_Text };
         while (scene_tree_next_entity(scene, &iter))
         {
             Entity* e = iter.entity;
-            f32 text_scale = e->sprite.text_size / FONT_BASE_SIZE;
             Instance base = (Instance) {
                 .pos = { e->world.pos.x, e->world.pos.y },
-                .scale = { e->world.scale.x * text_scale, e->world.scale.y * text_scale },
+                .scale = { e->world.scale.x, e->world.scale.y },
                 .rot = e->world.rot,
                 .sprite = e->sprite.id,
                 .opacity = e->sprite.opacity,
@@ -402,8 +401,11 @@ void draw_scene(Scene* scene, f32 time)
             u32 layer = layer_offset[e->sprite.layer];
             u32* count = &n_sprites_per_layer[e->sprite.layer];
             Instance* out = draw.instances.items + layer;
-            if (e->sprite.text.start)
+            if (entity_has(e, CT_Text))
             {
+                str text = entity_get_text(e);
+                f32 text_scale = e->sprite.text_size / FONT_BASE_SIZE;
+                base.scale[0] *= text_scale; base.scale[1] *= text_scale;
                 f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * text_scale;
                 f32 align = text_align[e->sprite.text_align];
 
@@ -415,7 +417,6 @@ void draw_scene(Scene* scene, f32 time)
                 u32 line_i = *count;
                 u32 n_lines = 1;
                 vec2s pos = {{ 0.0f, 0.0f }};
-                str text = e->sprite.text;
                 u32 i = 0;
                 u8 ch;
                 while ((ch = draw_text_next_char(text, &i)))

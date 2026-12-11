@@ -41,7 +41,6 @@ STRUCT(Collision)
 
 STRUCT(Sim) {
     Scene* scene;
-    Allocator* a;
     u64 ticks;
     f32 time;
     SimInput input;
@@ -384,13 +383,14 @@ void sim_on_bullet_collision(Sim* sim, vec2s pos, Entity* bullet, Entity* e, Ent
     entity_disable(bullet, CT_Bullet | CT_Collision);
     tween_sim(handle, sprite.opacity, 0.0f, 0.1f, EASE_OUT, .flags = Tween_Delete);
 
-    EntityHandle dmg = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = str("dmg"),
+    EntityHandle dmg = scene_create_entity(sim->scene, CT_Transform | CT_Text, .name = str("dmg"),
         .parent = sim->root,
         .world.pos = pos,
         .world.scale = VEC2_ONE,
-        .sprite.text = mrw_format(sim->a, "{.1f}", (f32)bullet->bullet.damage),
         .sprite.layer = Layer_Debug
     );
+    Entity* dmg_e = scene_get_entity(sim->scene, dmg);
+    entity_set_text_sso(dmg_e, mrw_format(mem.frame, "{.1f}", (f32)bullet->bullet.damage));
     tween_sim(dmg, sprite.opacity, 0.0f, 0.5f, EASE_IN);
     tween_sim(dmg, world.pos.y, 100.0f, 0.6f, EASE_OUT, .flags = Tween_Delete | Tween_Relative);
 }
@@ -509,9 +509,9 @@ void sim_tick_links(Sim* sim)
     }
 }
 
-Sim sim_create(Scene* scene, Allocator* allocator, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
+Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
 {
-    Sim sim = { .scene = scene, .rng = rng, .a = allocator, .root = root, .arena = arena };
+    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena };
     Entity* a = scene_get_entity(scene, arena);
     Transform ps = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
     Transform es = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
