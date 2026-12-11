@@ -234,10 +234,10 @@ void game_playing_set_state(PlayingState state)
 
 
             Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
-            countdown->sprite.text_size = FONT_SIZE * 10.0f;
+            countdown->text.size = FONT_SIZE * 10.0f;
             entity_disable(countdown, CT_Hidden);
             game.playing.start_timer = 3.0f;
-            tween_game(game.playing.countdown, sprite.text_size, FONT_SIZE, 1.0f, EASE_IN, Tween_World, .repeat = 3);
+            tween_game(game.playing.countdown, text.size, FONT_SIZE, 1.0f, EASE_IN, Tween_World, .repeat = 3);
         } break;
         case PlayingState_Picking: {
             entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
@@ -333,14 +333,14 @@ void game_init_playing(void)
         .parent = game.anchors[Anchor_mt],
         .local.pos.y = -200.0f,
         .local.scale = VEC2_ONE,
-        .sprite.text_size = FONT_SIZE * 2.0f,
-        .sprite.text_align = TextAlign_Center
+        .sprite.text.size = FONT_SIZE * 2.0f,
+        .sprite.text.align = TextAlign_Center
     );
 
     game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("countdown"),
         .parent = game.anchors[Anchor_mm],
-        .sprite.text_size = FONT_SIZE * 4.0f,
-        .sprite.text_align = TextAlign_Center,
+        .sprite.text.size = FONT_SIZE * 4.0f,
+        .sprite.text.align = TextAlign_Center,
         .sprite.layer = Layer_Debug
     );
 

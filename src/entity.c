@@ -80,27 +80,28 @@ STRUCT(CollisionC)
 
 typedef struct Entity Entity;
 
-#define TEXT_EM(val) (FONT_SIZE * val)
-
 #define TEXT_SSO_SIZE (sizeof(str) - 1)
 
-STRUCT(SpriteTextC)
+#define SpriteTextHeader vec4s tint; f32 opacity; Layer layer
+
+STRUCT(SpriteC)
 {
-    vec4s tint;
-    f32 opacity;
-    Layer layer;
-    union {
-        struct {
-            SpriteId id;
-        };
-        struct {
-            f32 text_size;
-            TextAlign text_align;
-            bool sso;
-            union {
-                str s;
-                char buf[TEXT_SSO_SIZE];
-            };
+    SpriteTextHeader;
+    struct {
+        SpriteId id;
+    };
+};
+
+STRUCT(TextC)
+{
+    SpriteTextHeader;
+    struct {
+        f32 size;
+        TextAlign align;
+        bool sso;
+        union {
+            str s;
+            char buf[TEXT_SSO_SIZE];
         };
     };
 };
@@ -117,8 +118,8 @@ STRUCT(Entity) {
     Transform local, world;
 
     union {
-        SpriteTextC sprite;
-        SpriteTextC text;
+        SpriteC sprite;
+        TextC text;
     };
 
     CollisionC collision;

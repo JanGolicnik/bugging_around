@@ -404,10 +404,10 @@ void draw_scene(Scene* scene, f32 time)
             if (entity_has(e, CT_Text))
             {
                 str text = entity_get_text(e);
-                f32 text_scale = e->sprite.text_size / FONT_BASE_SIZE;
+                f32 text_scale = e->text.size / FONT_BASE_SIZE;
                 base.scale[0] *= text_scale; base.scale[1] *= text_scale;
                 f32 line_height = (draw.font.ascent - draw.font.descent + draw.font.line_gap) * text_scale;
-                f32 align = text_align[e->sprite.text_align];
+                f32 align = text_align[e->text.align];
 
                 vec2s o  = e->world.pos;
                 vec2s ex = vec2_sub(entity_local_to_world_pos(e, (vec2s){{ 1.0f, 0.0f }}), o);
@@ -445,7 +445,7 @@ void draw_scene(Scene* scene, f32 time)
                 f32 shift = -pos.x * align;
                 shift_instances((InstanceSlice)slice_range(out, line_i, *count), shift * ex.x, shift * ex.y);
 
-                if (e->sprite.text_align == TextAlign_Center)
+                if (e->text.align == TextAlign_Center)
                 {
                     f32 dy = ((f32)(n_lines - 1) * line_height - (draw.font.ascent + draw.font.descent) * text_scale) * 0.5f;
                     shift_instances((InstanceSlice)slice_range(out, text_i, *count), dy * ey.x, dy * ey.y);
