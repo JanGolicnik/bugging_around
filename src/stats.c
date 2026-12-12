@@ -127,6 +127,7 @@ STRUCT(BugInfo)
 {
     Stats base;
     u32 n_weapon_slots;
+    f32 weapon_scale;
     SpriteId body;
     SpriteId leg;
     struct {
@@ -140,16 +141,19 @@ BugInfo bugs[BugType_Count] = {
     [BugType_Stinkbug]  = {
         .base = { .max_hp = 100.0f },
         .n_weapon_slots = 2,
+        .weapon_scale = 1.0f,
         .body = SPRITE_STINKBUG, .leg = SPRITE_STINKBUG_LEG
     },
     [BugType_Ladybug]   = {
         .base = { .max_hp = 100.0f },
         .n_weapon_slots = 5,
+        .weapon_scale = 0.75f,
         .body = SPRITE_LADYBUG, .leg = SPRITE_LADYBUG_LEG
     },
     [BugType_Centipede] = {
         .base = { .max_hp = 100.0f },
         .n_weapon_slots = 3,
+        .weapon_scale = 1.0f,
         .body = SPRITE_CENTIPEDE, .leg = SPRITE_CENTIPEDE_LEG,
         .spine = { SPRITE_CENTIPEDE_BODY_SMALL, SPRITE_CENTIPEDE_BODY_BIG, SPRITE_CENTIPEDE_BODY_MEDIUM, SPRITE_CENTIPEDE_TAIL }
     },

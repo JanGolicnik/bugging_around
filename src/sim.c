@@ -126,11 +126,13 @@ void sim_recalculate_stats(Sim* sim, Bug* bug)
     bug->stats.max_hp *= sim->hp_mul;
     bug->hp = fminf(bug->hp, bug->stats.max_hp);
 
+    f32 weapon_mul = bugs[bug->loadout.bug].weapon_scale;
     for (u32 i = 0; i < MAX_WEAPONS; i++)
     {
         BugWeapon* w = &bug->weapons[i];
         w->stats = sim_apply_stats(weapons[bug->loadout.weapons[i]].base, &bug->add, &bug->mul);
         w->stats.fire_rate = fmaxf(w->stats.fire_rate, 0.01f);
+        w->stats.damage *= weapon_mul;
     }
 }
 
@@ -196,6 +198,7 @@ void sim_spawn_weapons(Sim* sim, Bug* bug)
             .parent = bug->body,
             .local.pos = mount->pos,
             .local.rot = mount->rot,
+            .local.scale = vec2_splat(bugs[bug->loadout.bug].weapon_scale),
             .sprite.id = info->sprite,
             .sprite.layer = Layer_Turrets,
         );
