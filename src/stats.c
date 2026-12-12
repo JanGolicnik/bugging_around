@@ -44,7 +44,7 @@ ENUM(UpgradeTrigger, u8) { XUpgradeTriggers UpgradeTrigger_Count };
 static str _upgrade_trigger_names[UpgradeTrigger_Count] = { XUpgradeTriggers };
 #undef X
 
-#define XUpgradeKeys X(name) X(description) X(sprite) X(rarity) X(add) X(mul) X(trigger) X(max_stacks) X(type)
+#define XUpgradeKeys X(name) X(description) X(sprite) X(rarity) X(add) X(mul) X(apply) X(trigger) X(max_stacks) X(type)
 
 #define X(k) _UpgradeKey_##k,
 ENUM(_UpgradeKey, u8) { XUpgradeKeys _UpgradeKey_Count };
@@ -60,6 +60,37 @@ u32 _upgrade_rarity_weight[UpgradeRarity_Count] = {
     [UpgradeRarity_Epic]   = 10,
 };
 
+#define XEffect X(poison) X(fire) X(ice)
+
+#define X(name) Effect_##name,
+ENUM(Effect, u8) { XEffect Effect_Count };
+#undef X
+
+#define X(name) sstr(#name),
+str _effect_names[Effect_Count] = { XEffect };
+#undef X
+
+STRUCT(EffectInfo)
+{
+    u32 ticks;
+    vec3s color;
+};
+
+EffectInfo effects[Effect_Count] = {
+    {
+        .ticks = 30,
+        .color = {{ 1.0f, 0.0f, 1.0f }}
+    },
+    {
+        .ticks = 120,
+        .color = {{ 1.0f, 0.0f, 0.0f }}
+    },
+    {
+        .ticks = 60,
+        .color = {{ 0.0f, 0.0f, 1.0f }}
+    },
+};
+
 STRUCT(UpgradeInfo)
 {
     str name;
@@ -68,10 +99,12 @@ STRUCT(UpgradeInfo)
     UpgradeRarity rarity;
     Stats add;
     Stats mul;
+    Effect apply;
     struct {
         UpgradeTrigger type;
         Stats add;
         Stats mul;
+        Effect apply;
     } trigger;
     u32 max_stacks;
 };
@@ -177,6 +210,7 @@ void _upgrade_parse_trigger(JsonObject obj, UpgradeInfo* u)
             case _UpgradeKey_type: u->trigger.type = (UpgradeTrigger)_name_index(c.val.string, _upgrade_trigger_names, UpgradeTrigger_Count); break;
             case _UpgradeKey_add: _upgrade_parse_stats(c, &u->trigger.add); break;
             case _UpgradeKey_mul: _upgrade_parse_stats(c, &u->trigger.mul); break;
+            case _UpgradeKey_apply: u->trigger.apply = (UpgradeRarity)_name_index(c.val.string, _effect_names, Effect_Count); break;
             default: break;
         }
     }
@@ -205,6 +239,7 @@ void upgrades_load(Allocator* a)
                 case _UpgradeKey_rarity:      info->rarity = (UpgradeRarity)_name_index(c.val.string, _upgrade_rarity_names, UpgradeRarity_Count); break;
                 case _UpgradeKey_add:         _upgrade_parse_stats(c, &info->add); break;
                 case _UpgradeKey_mul:         _upgrade_parse_stats(c, &info->mul); break;
+                case _UpgradeKey_apply:       info->apply = (UpgradeRarity)_name_index(c.val.string, _effect_names, Effect_Count); break;
                 case _UpgradeKey_trigger:     _upgrade_parse_trigger(c, info); break;
                 case _UpgradeKey_max_stacks:  info->max_stacks = (u32)c.val.integer; break;
                 default: break;

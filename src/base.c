@@ -53,7 +53,14 @@
 #define RGB(r, g, b) (vec4s){{ r, g, b, 1.0f }}
 #define RGBA(r, g, b, a) (vec4s){{ r, g, b, a }}
 
-#define COLOR_BLACK RGB(0.05f, 0.05f, 0.05f)
+#define COLOR_BLACK  RGB(0.10f, 0.10f, 0.12f)
+#define COLOR_WHITE  RGB(0.95f, 0.94f, 0.91f)
+#define COLOR_RED    RGB(0.90f, 0.31f, 0.31f)
+#define COLOR_GREEN  RGB(0.42f, 0.78f, 0.45f)
+#define COLOR_BLUE   RGB(0.31f, 0.56f, 0.90f)
+#define COLOR_PURPLE RGB(0.62f, 0.43f, 0.86f)
+#define COLOR_ICE    RGB(0.63f, 0.88f, 0.96f)
+#define COLOR_FIRE   RGB(1.00f, 0.55f, 0.16f)
 
 static u8Slice read_file(cstr path, Allocator* a) {
     FILE* f = fopen(path, "rb");
