@@ -116,6 +116,18 @@
 <g id="thing_7">
 <path id="_turret$" d="M153.503 134L135.503 138.33L135.503 129.67L153.503 134Z" fill="#D9D9D9"/>
 </g>
+<g id="thing_8">
+<path id="_turret$_2" d="M201.503 66L183.503 70.3301L183.503 61.6699L201.503 66Z" fill="#D9D9D9"/>
+</g>
+<g id="thing_9">
+<path id="_turret$_3" d="M197.503 205L179.503 209.33L179.503 200.67L197.503 205Z" fill="#D9D9D9"/>
+</g>
+<g id="thing_10">
+<path id="_turret$_4" d="M77.5034 176L59.5034 180.33L59.5034 171.67L77.5034 176Z" fill="#D9D9D9"/>
+</g>
+<g id="thing_11">
+<path id="_turret$_5" d="M75.5034 94L57.5034 98.3301L57.5034 89.6699L75.5034 94Z" fill="#D9D9D9"/>
+</g>
 <g id="collision">
 <g id="collision_2">
 <circle id="_collision$" cx="165.503" cy="134" r="111" fill="#00FFD5" fill-opacity="0.5"/>

@@ -144,7 +144,7 @@ BugInfo bugs[BugType_Count] = {
     },
     [BugType_Ladybug]   = {
         .base = { .max_hp = 100.0f },
-        .n_weapon_slots = 1,
+        .n_weapon_slots = 5,
         .body = SPRITE_LADYBUG, .leg = SPRITE_LADYBUG_LEG
     },
     [BugType_Centipede] = {
