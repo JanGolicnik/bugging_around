@@ -115,7 +115,7 @@ void headless_run(HeadlessConfig config)
 
             EntityHandle battle_root = scene_create_entity(&scene, CT_Transform, .name = str("battle"));
 
-            Sim sim = sim_create(&scene, battle_root, player, enemy, arena, &config.rng);
+            Sim sim = sim_create(&scene, battle_root, player, enemy, arena, &config.rng, 1.0f);
             sim.skip_ai = true;
 
             SimTickResult result = SimTickResult_None;

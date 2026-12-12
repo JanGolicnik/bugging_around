@@ -1,4 +1,5 @@
 #include "marrow/alloc.h"
+#include "marrow/marrow.h"
 #define BUGGIN_GAME
 #include "base.c"
 
@@ -213,25 +214,44 @@ void game_init_menu(void)
     game.state = GameState_Menu;
 }
 
+f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
+{
+    f32 mul = 1.0f;
+    for (u32 attempt = 0; attempt < 8; attempt++) {
+        mrw_rng r = rng;
+        EntityHandle root = scene_create_entity(scene, CT_Transform, .name = str("uhh"));
+        Sim sim = sim_create(scene, root, player, enemy, arena, &r, mul);
+
+        SimTickResult res = SimTickResult_None;
+        while (res == SimTickResult_None) res = sim_tick(&sim, (SimInput){ 0 });
+        scene_delete_entity(scene, root);
+
+        if (res != SimTickResult_Timeout && fabsf(sim.time - target_len) <= 2.0f) break;
+        mul *= target_len / sim.time;
+        mrw_debug("finding sim mul attempt {} took {}, mul: {}", attempt, target_len, mul);
+    }
+    return mul;
+}
+
 void game_playing_set_state(PlayingState state)
 {
     game.playing.state = state;
     switch (state)
     {
         case PlayingState_Starting: {
-            if (game.playing.sim_root.valid) scene_delete_entity(game.scene, game.playing.sim_root);
-            game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
-
             game.playing.enemy = (Loadout)
             {
                 .bug = BugType_Ladybug,
                 .weapons[0] = WeaponType_Cannon2,
             };
 
-            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng);
+            f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.stump, game.rng);
+
+            if (game.playing.sim_root.valid) scene_delete_entity(game.scene, game.playing.sim_root);
+            game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
+            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng, mul);
 
             entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
-
 
             Entity* countdown = scene_get_entity(game.scene, game.playing.countdown);
             countdown->text.size = FONT_SIZE * 10.0f;

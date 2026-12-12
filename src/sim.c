@@ -76,6 +76,7 @@ STRUCT(Sim) {
     f32 time;
     SimInput input;
     mrw_rng* rng;
+    f32 hp_mul;
 
     bool skip_ai;
 
@@ -102,7 +103,7 @@ Stats sim_apply_stats(Stats stats, Stats* add, Stats* mul)
     return stats;
 }
 
-void sim_recalculate_stats(Bug* bug)
+void sim_recalculate_stats(Sim* sim, Bug* bug)
 {
     bug->add = (Stats){ 0 };
     bug->mul = (Stats){ 0 };
@@ -117,6 +118,7 @@ void sim_recalculate_stats(Bug* bug)
 
     bug->stats = sim_apply_stats(bugs[bug->loadout.bug].base, &bug->add, &bug->mul);
     bug->stats.armor = fmaxf(bug->stats.armor, 0.0f);
+    bug->stats.max_hp *= sim->hp_mul;
     bug->hp = fminf(bug->hp, bug->stats.max_hp);
 
     for (u32 i = 0; i < MAX_WEAPONS; i++)
@@ -129,11 +131,11 @@ void sim_recalculate_stats(Bug* bug)
 
 void sim_recalculate(Sim* sim)
 {
-    sim_recalculate_stats(&sim->player);
-    sim_recalculate_stats(&sim->enemy);
+    sim_recalculate_stats(sim, &sim->player);
+    sim_recalculate_stats(sim, &sim->enemy);
 }
 
-void bug_trigger(Bug* bug, UpgradeTrigger type)
+void bug_trigger(Sim* sim, Bug* bug, UpgradeTrigger type)
 {
     bool any_triggered = false;
     for (u32 i = 0; i < bug->loadout.n_upgrades; i++)
@@ -146,7 +148,7 @@ void bug_trigger(Bug* bug, UpgradeTrigger type)
     }
 
     if (any_triggered)
-        sim_recalculate_stats(bug);
+        sim_recalculate_stats(sim, bug);
 }
 
 void sim_spawn_legs(Sim* sim, Bug* bug, EntityHandle parent, SpriteId parent_sprite)
@@ -256,14 +258,14 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
     }
 
     sim_spawn_weapons(sim, &bug);
-    sim_recalculate_stats(&bug);
+    sim_recalculate_stats(sim, &bug);
     bug.hp = bug.stats.max_hp;
     return bug;
 }
 
-Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng)
+Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng, f32 hp_multiplier)
 {
-    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena };
+    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena, .hp_mul = hp_multiplier };
     Entity* a = scene_get_entity(scene, arena);
     Transform ps = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
     Transform es = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
@@ -410,7 +412,7 @@ void sim_tick_weapons(Sim* sim, Bug* bug, Bug* other)
             .collision = collision_from_sprite(SPRITE_BULLET, CollisionGroup_Bullet),
             .bullet.damage = w->stats.damage,
         );
-        bug_trigger(bug, UpgradeTrigger_OnFire);
+        bug_trigger(sim, bug, UpgradeTrigger_OnFire);
     }
 }
 
@@ -465,8 +467,8 @@ void sim_on_bullet_hit(Sim* sim, Entity* bullet, EntityHandle bullet_h, Entity* 
         target->effects[Effect_ice].stacks += 1;
         target->effects[Effect_poison].stacks += 1;
         if (target->effects[Effect_fire].stacks) target->effects[Effect_fire].counter += damage;
-        if (shooter) bug_trigger(shooter, UpgradeTrigger_OnHit);
-        bug_trigger(target, UpgradeTrigger_OnDamaged);
+        if (shooter) bug_trigger(sim, shooter, UpgradeTrigger_OnHit);
+        bug_trigger(sim, target, UpgradeTrigger_OnDamaged);
     }
 
     entity_disable(bullet, CT_Bullet | CT_Collision);
