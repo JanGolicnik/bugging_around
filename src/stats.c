@@ -139,14 +139,17 @@ STRUCT(BugInfo)
 BugInfo bugs[BugType_Count] = {
     [BugType_Stinkbug]  = {
         .base = { .max_hp = 100.0f },
+        .n_weapon_slots = 2,
         .body = SPRITE_STINKBUG, .leg = SPRITE_STINKBUG_LEG
     },
     [BugType_Ladybug]   = {
         .base = { .max_hp = 100.0f },
+        .n_weapon_slots = 1,
         .body = SPRITE_LADYBUG, .leg = SPRITE_LADYBUG_LEG
     },
     [BugType_Centipede] = {
         .base = { .max_hp = 100.0f },
+        .n_weapon_slots = 3,
         .body = SPRITE_CENTIPEDE, .leg = SPRITE_CENTIPEDE_LEG,
         .spine = { SPRITE_CENTIPEDE_BODY_SMALL, SPRITE_CENTIPEDE_BODY_BIG, SPRITE_CENTIPEDE_BODY_MEDIUM, SPRITE_CENTIPEDE_TAIL }
     },
@@ -164,13 +167,27 @@ str _weapon_type_names[] = { XWeaponTypes };
 
 STRUCT(WeaponInfo)
 {
+    str name;
+    str description;
     Stats base;
     SpriteId sprite;
     SpriteId barrel;
 };
 WeaponInfo weapons[WeaponType_Count] = {
-    [WeaponType_Cannon1] = { .base = { .fire_rate = 1.0f, .damage = 3.0f }, .sprite = SPRITE_CANNON1, .barrel = SPRITE_CANNON1_BARREL },
-    [WeaponType_Cannon2] = { .base = { .fire_rate = 2.0f, .damage = 1.5f  }, .sprite = SPRITE_CANNON2, .barrel = SPRITE_CANNON2_BARREL },
+    [WeaponType_Cannon1] = {
+        .name = sstr("cannon 1"),
+        .description = sstr("regular hguy"),
+        .base = { .fire_rate = 1.0f, .damage = 3.0f },
+        .sprite = SPRITE_CANNON1,
+        .barrel = SPRITE_CANNON1_BARREL
+    },
+    [WeaponType_Cannon2] = {
+        .name = sstr("cannon 2"),
+        .description = sstr("fast guy"),
+        .base = { .fire_rate = 2.0f, .damage = 1.5f  },
+        .sprite = SPRITE_CANNON2,
+        .barrel = SPRITE_CANNON2_BARREL
+    },
 };
 
 STRUCT(Loadout)
@@ -287,6 +304,11 @@ UpgradeRarity stats_pick_rarity(mrw_rng* rng)
         roll -= _upgrade_rarity_weight[rarity];
     }
     return UpgradeRarity_Epic;
+}
+
+WeaponType stats_pick_weapon(mrw_rng* rng)
+{
+    return WeaponType_None + mrw_random_u32_to(rng, WeaponType_Count - 1) + 1;
 }
 
 UpgradeInfoId stats_pick_upgrade(UpgradeRarity rarity, mrw_rng* rng)

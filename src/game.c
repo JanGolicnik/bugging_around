@@ -29,7 +29,7 @@ struct {
 
     EntityHandle anchors[9];
 
-    mrw_rng rng;
+    mrw_rng rng; // za mau use
 
     struct {
         EntityHandle logo;
@@ -44,7 +44,13 @@ struct {
 
     struct {
         PlayingState state;
+        struct {
+            mrw_rng run; // first_start_time + run index, more bit stable cez saving
+            mrw_rng battle; // kopiran iz run
+        } rng;
         Sim sim;
+
+        u32 battle_index;
 
         EntityHandle root;
         EntityHandle sim_root;
@@ -58,8 +64,10 @@ struct {
 
         struct {
             EntityHandle root;
+            bool weapons;
             struct {
                 UpgradeInfoId id;
+                WeaponType weapon;
                 EntityHandle box;
                 EntityHandle item;
                 EntityHandle description;
@@ -133,8 +141,13 @@ void game_tick_dpad(void)
         Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
         dpad->world.pos = finger_pos(game.playing.dpad.finger);
         entity_apply_world(dpad);
+        mrw_debug("halo");
     }
     else {
+        Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
+        dpad->local.pos = vec2_y(250.0f);
+        entity_apply_local(dpad);
+
         pad->local.pos = VEC2_ZERO;
         entity_apply_local(pad);
     }
@@ -218,9 +231,9 @@ f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enem
 {
     f32 mul = 1.0f;
     for (u32 attempt = 0; attempt < 8; attempt++) {
-        mrw_rng r = rng;
         EntityHandle root = scene_create_entity(scene, CT_Transform, .name = str("uhh"));
-        Sim sim = sim_create(scene, root, player, enemy, arena, &r, mul);
+        Sim sim = sim_create(scene, root, player, enemy, arena, rng, &game.rng, mul);
+        sim.simulated = true;
 
         SimTickResult res = SimTickResult_None;
         while (res == SimTickResult_None) res = sim_tick(&sim, (SimInput){ 0 });
@@ -228,9 +241,74 @@ f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enem
 
         if (res != SimTickResult_Timeout && fabsf(sim.time - target_len) <= 2.0f) break;
         mul *= target_len / sim.time;
-        mrw_debug("finding sim mul attempt {} took {}, mul: {}", attempt, target_len, mul);
+        mrw_debug("finding sim mul attempt {} took {}, mul: {}", attempt, sim.time, mul);
     }
     return mul;
+}
+
+i32 game_loadout_free_weapon_slot(Loadout* l)
+{
+    for (u32 i = 0; i < bugs[l->bug].n_weapon_slots; i++)
+        if (l->weapons[i] == WeaponType_None) return (i32)i;
+    return -1;
+}
+
+Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
+{
+    Loadout l = { .bug = BugType_Ladybug };//(BugType)mrw_random_u32_to(rng, (u32)BugType_Count) };
+
+    u32 picks = battle_i + 1;
+    u32 weapon_picks = picks / 3;
+
+    u32 n_weapons = min(1 + weapon_picks, bugs[l.bug].n_weapon_slots);
+    for (u32 i = 0; i < n_weapons; i++)
+        l.weapons[i] = (WeaponType)(WeaponType_None + 1 + mrw_random_u32_to(rng, WeaponType_Count - 1));
+
+    u32 n_upgrades = picks - weapon_picks;
+    for (u32 i = 0; i < n_upgrades; i++)
+        l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), rng);
+
+    return l;
+}
+
+void game_picking_pick_upgrades(void)
+{
+    game.playing.upgrades.weapons = (game.playing.battle_index % 3 == 2) && (game_loadout_free_weapon_slot(&game.playing.player) >= 0);
+    mrw_debug("picking weapons {}", game.playing.upgrades.weapons);
+    game.playing.enemy = game_loadout_for_battle(&game.playing.rng.run, game.playing.battle_index);
+
+    if (game.playing.upgrades.weapons)
+    {
+        for (u32 i = 0; i < 2; i++)
+        {
+            Entity* box = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
+            box->local.pos.x = i == 0 ? 200.0f : -200.0f;
+            entity_apply_local(box);
+
+            Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
+            WeaponType id = stats_pick_weapon(&game.playing.rng.run);
+            game.playing.upgrades.o[i].weapon = id;
+            item->sprite.id = weapons[id].sprite;
+        }
+
+        entity_enable(scene_get_entity(game.scene, game.playing.upgrades.o[2].box), CT_Hidden);
+    }
+    else
+    {
+        for (i32 i = 0; i < 3; i++)
+        {
+            Entity* box = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
+            entity_disable(box, CT_Hidden);
+            box->local.pos.x = (i - 1) * 350.0f;
+            entity_apply_local(box);
+
+            Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
+            UpgradeInfoId id = stats_pick_upgrade(stats_pick_rarity(&game.playing.rng.run), &game.playing.rng.run);
+            game.playing.upgrades.o[i].id = id;
+            item->sprite.id = SPRITE_ITEM1;
+        }
+    }
+
 }
 
 void game_playing_set_state(PlayingState state)
@@ -239,17 +317,22 @@ void game_playing_set_state(PlayingState state)
     switch (state)
     {
         case PlayingState_Starting: {
-            game.playing.enemy = (Loadout)
-            {
-                .bug = BugType_Ladybug,
-                .weapons[0] = WeaponType_Cannon2,
-            };
-
-            f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.stump, game.rng);
-
             if (game.playing.sim_root.valid) scene_delete_entity(game.scene, game.playing.sim_root);
             game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
-            game.playing.sim = sim_create(game.scene, game.playing.sim_root, game.playing.player, game.playing.enemy, game.playing.stump, &game.rng, mul);
+
+            game.playing.rng.battle = game.playing.rng.run;
+            f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.stump, game.playing.rng.battle);
+
+            game.playing.sim = sim_create(
+                game.scene,
+                game.playing.sim_root,
+                game.playing.player,
+                game.playing.enemy,
+                game.playing.stump,
+                game.playing.rng.battle,
+                &game.rng,
+                mul
+            );
 
             entity_disable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
 
@@ -263,13 +346,10 @@ void game_playing_set_state(PlayingState state)
             entity_enable(scene_get_entity(game.scene, game.playing.dpad.root), CT_Hidden);
             entity_disable(scene_get_entity(game.scene, game.playing.upgrades.root), CT_Hidden);
 
-            for (u32 i = 0; i < 3; i++)
-            {
-                Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
-                UpgradeInfoId id = stats_pick_upgrade(stats_pick_rarity(&game.rng), &game.rng);
-                game.playing.upgrades.o[i].id = id;
-                item->sprite.id = SPRITE_ITEM1;
-            }
+            game_picking_pick_upgrades();
+            // show enemy somewher
+
+            game.playing.battle_index += 1;
 
             Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
             root->local.pos.y = 0;
@@ -312,7 +392,8 @@ void game_init_playing(void)
     {
         game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
             .parent = game.anchors[Anchor_mb],
-            .sprite.layer = Layer_Ui
+            .sprite.layer = Layer_Ui,
+            .local = { .pos = vec2_y(250.0f), .scale = VEC2_ONE }
         );
 
         game.playing.dpad.bg = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("dpad_bg"),
@@ -366,7 +447,9 @@ void game_init_playing(void)
 
     game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
 
-    game_playing_set_state(PlayingState_Starting);
+    game.playing.battle_index = 0;
+
+    game_playing_set_state(PlayingState_Picking);
 }
 
 void game_tick_loading(void)
@@ -407,14 +490,29 @@ void game_tick_playing(void)
         {
             for (u32 i = 0; i < 3; i++)
             {
-                UpgradeInfo* upgrade = &upgrades[game.playing.upgrades.o[i].id];
-                Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
-                description->text.s = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
+                Entity* box = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
+                if (entity_has(box, CT_Hidden)) continue;
 
-                Entity* u = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
+                Entity* description = scene_get_entity(game.scene, game.playing.upgrades.o[i].description);
+                if (game.playing.upgrades.weapons)
+                {
+                    WeaponType w = game.playing.upgrades.o[i].weapon;
+                    description->text.s = mrw_format(mem.frame, "{}\n{}", weapons[w].name, weapons[w].description);
+                }
+                else
+                {
+                    UpgradeInfo* upgrade = &upgrades[game.playing.upgrades.o[i].id];
+                    description->text.s = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
+                }
+
                 FingerId f;
-                if (!is_finger_pressed(&f, .at = u->world.pos, .wh = entity_sprite_size(u))) continue;
-                game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
+                if (!is_finger_pressed(&f, .at = box->world.pos, .wh = entity_sprite_size(box)))
+                    continue;
+
+                if (game.playing.upgrades.weapons)
+                    game.playing.player.weapons[game_loadout_free_weapon_slot(&game.playing.player)] = game.playing.upgrades.o[i].weapon;
+                else
+                    game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
 
                 Entity* root = scene_get_entity(game.scene, game.playing.upgrades.root);
                 entity_enable(root, CT_Hidden);

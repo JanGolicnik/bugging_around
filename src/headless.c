@@ -98,6 +98,7 @@ void headless_run(HeadlessConfig config)
     if (!f) mrw_abort("cannot open output.json");
     printfb(f, "%{\n\"seed\": {},\n\"runs\": [", config.seed);
 
+    mrw_rng rng = config.rng;
     for (u32 run_i = 0; run_i < config.n_runs; run_i++)
     {
         RunData run = { 0 };
@@ -115,8 +116,8 @@ void headless_run(HeadlessConfig config)
 
             EntityHandle battle_root = scene_create_entity(&scene, CT_Transform, .name = str("battle"));
 
-            Sim sim = sim_create(&scene, battle_root, player, enemy, arena, &config.rng, 1.0f);
-            sim.skip_ai = true;
+            Sim sim = sim_create(&scene, battle_root, player, enemy, arena, config.rng, &rng, 1.0f);
+            sim.simulated = true;
 
             SimTickResult result = SimTickResult_None;
             while (result == SimTickResult_None)

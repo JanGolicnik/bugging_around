@@ -30,7 +30,7 @@ STRUCT(Tweens) {
 };
 
 struct {
-    Tweens game, sim;
+    Tweens game;
 } tweens;
 
 void tweens_update(Tweens* t, Scene* scene, f32 dt)
@@ -113,18 +113,12 @@ void tween_add(Tweens* t, Tween tween, f32* to) {
     buf_copy(new->to, to, new->count * sizeof(f32));
 }
 
-#define tween_game(handle, field, to_, duration_, ease_, ...) do {\
+#define _tween(tweens, handle, field, to_, duration_, ease_, ...) do {\
     typeof(((Entity*)0)->field) to__ = to_;\
-    tween_add(&tweens.game, (Tween){\
+    tween_add((tweens), (Tween){\
         .target = (handle), .offset = offsetof(Entity, field), .count = sizeof(((Entity*)0)->field) / sizeof(f32), .duration = (duration_), .ease = (ease_),\
         __VA_ARGS__ \
     }, (f32*)&to__);\
 } while (0)
 
-#define tween_sim(handle, field, to_, duration_, ease_, ...) do {\
-    typeof(((Entity*)0)->field) to__ = to_;\
-    tween_add(&tweens.sim, (Tween){\
-        .target = (handle), .offset = offsetof(Entity, field), .count = sizeof(((Entity*)0)->field) / sizeof(f32), .duration = (duration_), .ease = (ease_),\
-        __VA_ARGS__ \
-    }, (f32*)&to__);\
-} while (0)
+#define tween_game(...) _tween(&tweens.game, __VA_ARGS__)

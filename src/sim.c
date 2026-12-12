@@ -16,6 +16,9 @@
 #define BUG_STOP_RADIUS 200.0f
 #define BULLET_SPEED    1000.0f
 
+#define sim_cosmetic(...) do { if (!sim->simulated) { __VA_ARGS__; } } while(0)
+#define tween_sim(...) _tween(&sim->tweens, __VA_ARGS__)
+
 STRUCT(BugWeapon)
 {
     EntityHandle entity;
@@ -64,7 +67,6 @@ STRUCT(SimInput)
 
 STRUCT(Collision)
 {
-    Entity* a, *b;
     EntityHandle ha, hb;
     vec2s normal;
     f32 depth;
@@ -75,10 +77,13 @@ STRUCT(Sim) {
     u64 ticks;
     f32 time;
     SimInput input;
-    mrw_rng* rng;
+    mrw_rng rng; // for important stuff
+    mrw_rng* rng2; // for unimportant stuff
     f32 hp_mul;
 
-    bool skip_ai;
+    Tweens tweens;
+
+    bool simulated;
 
     EntityHandle root;
     EntityHandle arena;
@@ -153,6 +158,7 @@ void bug_trigger(Sim* sim, Bug* bug, UpgradeTrigger type)
 
 void sim_spawn_legs(Sim* sim, Bug* bug, EntityHandle parent, SpriteId parent_sprite)
 {
+    if (sim->simulated) return;
     SpriteId leg_sprite = bugs[bug->loadout.bug].leg;
     SpriteInfo* info = &sprites[parent_sprite];
     for (u32 i = 0; i < info->n_tags && bug->n_legs < MAX_LEGS; i++)
@@ -263,9 +269,9 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
     return bug;
 }
 
-Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng* rng, f32 hp_multiplier)
+Sim sim_create(Scene* scene, EntityHandle root, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng battle_rng, mrw_rng* whatever_rng, f32 hp_multiplier)
 {
-    Sim sim = { .scene = scene, .rng = rng, .root = root, .arena = arena, .hp_mul = hp_multiplier };
+    Sim sim = { .scene = scene, .rng = battle_rng, .rng2 = whatever_rng, .root = root, .arena = arena, .hp_mul = hp_multiplier };
     Entity* a = scene_get_entity(scene, arena);
     Transform ps = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_player));
     Transform es = entity_get_tag_world_transform(a, sprite_get_tag(a->sprite.id, SpriteTag_spawn_enemy));
@@ -294,14 +300,14 @@ void sim_apply_effects(Sim* sim, Bug* bug)
     {
         bug->stunned_until = fmaxf(bug->stunned_until, sim->time + 0.5f);
         bug->effects[Effect_ice].stacks = 0;
-        sim_dmg_text(sim, pos, str("stunned!"), COLOR_ICE);
+        sim_cosmetic(sim_dmg_text(sim, pos, str("stunned!"), COLOR_ICE));
     }
 
     if (bug->effects[Effect_poison].stacks && sim->ticks % effects[Effect_poison].ticks == 0)
     {
         f32 damage = 2.0f * (f32)bug->effects[Effect_poison].stacks;
         bug->hp -= damage;
-        sim_dmg_text(sim, pos, mrw_format(mem.frame, "{.1f}", damage), COLOR_PURPLE);
+        sim_cosmetic(sim_dmg_text(sim, pos, mrw_format(mem.frame, "{.1f}", damage), COLOR_PURPLE));
     }
 
     if (bug->effects[Effect_fire].stacks && sim->ticks % effects[Effect_fire].ticks == 0)
@@ -309,7 +315,7 @@ void sim_apply_effects(Sim* sim, Bug* bug)
         f32 damage = bug->effects[Effect_fire].counter * 0.1f;
         bug->hp -= damage;
         bug->effects[Effect_fire].counter = 0.0f;
-        sim_dmg_text(sim, pos, mrw_format(mem.frame, "{.1f}", damage), COLOR_FIRE);
+        sim_cosmetic(sim_dmg_text(sim, pos, mrw_format(mem.frame, "{.1f}", damage), COLOR_FIRE));
     }
 }
 
@@ -353,10 +359,10 @@ void sim_tick_bug(Sim* sim, Bug* bug)
 
         if (!player && e->bug.next_target_at < sim->time)
         {
-            f32 x = mrw_random_f32_s(sim->rng, -0.4f, 0.4f) * draw_width();
-            f32 y = mrw_random_f32_s(sim->rng, -0.3f, 0.3f) * draw_height();
+            f32 x = mrw_random_f32_s(&sim->rng, -0.4f, 0.4f) * draw_width();
+            f32 y = mrw_random_f32_s(&sim->rng, -0.3f, 0.3f) * draw_height();
             e->bug.target = (vec2s){{ x, y }};
-            e->bug.next_target_at = sim->time + mrw_random_f32_s(sim->rng, 1.0f, 5.0f);
+            e->bug.next_target_at = sim->time + mrw_random_f32_s(&sim->rng, 1.0f, 5.0f);
         }
     }
     entity_apply_local(sprite);
@@ -425,9 +431,6 @@ void sim_tick_bullets(Sim* sim)
         vec2s dir = vec2_rotate(VEC2_Y, e->world.rot);
         e->world.pos = vec2_add(e->world.pos, vec2_scale(dir, -BULLET_SPEED * SIM_DT));
         entity_apply_world(e);
-
-        bool off_screen = fabsf(e->world.pos.x) > draw_width() || fabsf(e->world.pos.y) > draw_height();
-        if (!sim->skip_ai && off_screen) scene_delete_entity(sim->scene, iter.handle);
     }
 }
 
@@ -503,7 +506,6 @@ void sim_tick_collisions(Sim* sim)
 
             f32 dist = sqrtf(dist2);
             sim->collisions[sim->n_collisions++] = (Collision){
-                .a = a, .b = b,
                 .ha = iter.handle, .hb = iter2.handle,
                 .depth = radius - dist,
                 .normal = dist > 1e-6f ? vec2_scale(a_to_b, 1.0f / dist) : (vec2s){ .x = 1.0f, .y = 0.0f },
@@ -514,18 +516,20 @@ void sim_tick_collisions(Sim* sim)
     for (u32 i = 0; i < sim->n_collisions; i++)
     {
         Collision* c = &sim->collisions[i];
-        if (c->a->collision.group == CollisionGroup_Bullet) { sim_on_bullet_hit(sim, c->a, c->ha, c->b); continue; }
-        if (c->b->collision.group == CollisionGroup_Bullet) { sim_on_bullet_hit(sim, c->b, c->hb, c->a); continue; }
+        Entity* a = scene_get_entity(sim->scene, c->ha);
+        Entity* b = scene_get_entity(sim->scene, c->hb);
+        if (a->collision.group == CollisionGroup_Bullet) { sim_on_bullet_hit(sim, a, c->ha, b); continue; }
+        if (b->collision.group == CollisionGroup_Bullet) { sim_on_bullet_hit(sim, b, c->hb, a); continue; }
 
-        bool fixed_a = c->a->collision.fixed;
-        bool fixed_b = c->b->collision.fixed;
+        bool fixed_a = a->collision.fixed;
+        bool fixed_b = b->collision.fixed;
         if (fixed_a && fixed_b) continue;
 
         f32 t = fixed_a ? 0.0f : (fixed_b ? 1.0f : 0.5f);
-        c->a->world.pos = vec2_sub(c->a->world.pos, vec2_scale(c->normal, c->depth * t));
-        c->b->world.pos = vec2_add(c->b->world.pos, vec2_scale(c->normal, c->depth * (1.0f - t)));
-        entity_apply_world(c->a);
-        entity_apply_world(c->b);
+        a->world.pos = vec2_sub(a->world.pos, vec2_scale(c->normal, c->depth * t));
+        b->world.pos = vec2_add(b->world.pos, vec2_scale(c->normal, c->depth * (1.0f - t)));
+        entity_apply_world(a);
+        entity_apply_world(b);
     }
 }
 
@@ -578,16 +582,15 @@ SimTickResult sim_tick(Sim* sim, SimInput input)
     sim->input = input;
     if (sim->time > SIM_DURATION) return SimTickResult_Timeout;
 
-    tweens_update(&tweens.sim, sim->scene, SIM_DT);
+    tweens_update(&sim->tweens, sim->scene, SIM_DT);
 
     sim_apply_effects(sim, &sim->player);
     sim_apply_effects(sim, &sim->enemy);
 
-    if (!sim->skip_ai)
-    {
+    sim_cosmetic(
         sim_tick_bug(sim, &sim->player);
         sim_tick_bug(sim, &sim->enemy);
-    }
+    );
 
     sim_tick_weapons(sim, &sim->player, &sim->enemy);
     sim_tick_weapons(sim, &sim->enemy, &sim->player);
