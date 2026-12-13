@@ -63,7 +63,7 @@ fn sdf_alpha(d: f32, uv: vec2f) -> f32 {
 fn fs_main(in: VertexOutput) -> @location(0) vec4f {
     let tex = textureSample(texture, texture_sampler, in.uv, in.page);
     let text = vec4f(1.0f, 1.0f, 1.0f, sdf_alpha(tex.a, in.uv));
-    let color = select(tex, text, in.page == 2);
+    let color = select(tex, text, in.page == 3);
     return vec4f(mix(color.rgb, in.tint.rgb, in.tint.a), color.a * in.opacity);
     // return color;
 }

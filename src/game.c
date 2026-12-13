@@ -1,3 +1,4 @@
+#include "atlas.h"
 #include "marrow/alloc.h"
 #include "marrow/marrow.h"
 #define BUGGIN_GAME
@@ -54,7 +55,13 @@ struct {
 
         EntityHandle root;
         EntityHandle sim_root;
-        EntityHandle stump;
+        struct {
+            EntityHandle root;
+            EntityHandle enemy_items[MAX_UPGRADES];
+            u32 n_enemy_items;
+            EntityHandle player_items[MAX_UPGRADES];
+            u32 n_player_items;
+        } arena;
         EntityHandle sim_timer;
         EntityHandle countdown;
         f32 tick_accum;
@@ -274,8 +281,12 @@ Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
 void game_picking_pick_upgrades(void)
 {
     game.playing.upgrades.weapons = (game.playing.battle_index % 3 == 2) && (game_loadout_free_weapon_slot(&game.playing.player) >= 0);
-    mrw_debug("picking weapons {}", game.playing.upgrades.weapons);
     game.playing.enemy = game_loadout_for_battle(&game.playing.rng.run, game.playing.battle_index);
+
+    for (u32 i = 0; i < game.playing.enemy.n_upgrades; i++)
+    {
+        scene_get_entity(game.scene, game.playing.arena.enemy_items[i])->sprite.id = SPRITE_ITEM1;
+    }
 
     if (game.playing.upgrades.weapons)
     {
@@ -308,7 +319,6 @@ void game_picking_pick_upgrades(void)
             item->sprite.id = SPRITE_ITEM1;
         }
     }
-
 }
 
 void game_playing_set_state(PlayingState state)
@@ -321,14 +331,14 @@ void game_playing_set_state(PlayingState state)
             game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
 
             game.playing.rng.battle = game.playing.rng.run;
-            f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.stump, game.playing.rng.battle);
+            f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.arena.root, game.playing.rng.battle);
 
             game.playing.sim = sim_create(
                 game.scene,
                 game.playing.sim_root,
                 game.playing.player,
                 game.playing.enemy,
-                game.playing.stump,
+                game.playing.arena.root,
                 game.playing.rng.battle,
                 &game.rng,
                 mul
@@ -370,7 +380,7 @@ void game_init_playing(void)
     game.playing.root = scene_create_entity(game.scene, CT_Transform, .name = str("playing"), .parent = game.anchors[Anchor_mm]);
 
     {
-        game.playing.stump = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
+        game.playing.arena.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
             .parent = game.playing.root,
             .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
         );
@@ -378,14 +388,29 @@ void game_init_playing(void)
         for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
         {
             SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
-            if (t->tag != SpriteTag_leg) continue;
-            scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
-                .parent = game.playing.stump,
-                .sprite.id = SPRITE_STUMP_LEG,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .sprite.layer = Layer_Background1
-            );
+            if (t->tag == SpriteTag_leg) {
+                scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump_leg"),
+                    .parent = game.playing.arena.root,
+                    .sprite.id = SPRITE_STUMP_LEG,
+                    .local.pos = t->pos,
+                    .local.rot = t->rot,
+                    .sprite.layer = Layer_Background1
+                );
+            }
+            else if (t->tag == SpriteTag_enemy_item_spawn)
+            {
+                game.playing.arena.enemy_items[game.playing.arena.n_enemy_items++] = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("enemy_item_spawn"),
+                    .parent = game.playing.arena.root,
+                    .local = { .pos = t->pos, .rot = t->rot }
+                );
+            }
+            else if (t->tag == SpriteTag_player_item_spawn)
+            {
+                game.playing.arena.player_items[game.playing.arena.n_player_items++] = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("player_item_spawn"),
+                    .parent = game.playing.arena.root,
+                    .local = { .pos = t->pos, .rot = t->rot }
+                );
+            }
         }
     }
 
@@ -518,6 +543,11 @@ void game_tick_playing(void)
                 entity_enable(root, CT_Hidden);
                 game_playing_set_state(PlayingState_Starting);
                 break;
+            }
+
+            for (u32 i = 0; i < game.playing.player.n_upgrades; i++)
+            {
+                scene_get_entity(game.scene, game.playing.arena.player_items[i])->sprite.id = SPRITE_ITEM1;
             }
         } break;
 

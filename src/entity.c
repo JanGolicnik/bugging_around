@@ -46,6 +46,8 @@ ENUM(Layer, u16) {
     Layer_Bullet,
     Layer_Barrels,
     Layer_Turrets,
+    Layer_Hpbar,
+    Layer_Hpbar2,
     Layer_Ui,
     Layer_Debug,
     Layer_Count
@@ -87,22 +89,18 @@ typedef struct Entity Entity;
 STRUCT(SpriteC)
 {
     SpriteTextHeader;
-    struct {
-        SpriteId id;
-    };
+    SpriteId id;
 };
 
 STRUCT(TextC)
 {
     SpriteTextHeader;
-    struct {
-        f32 size;
-        TextAlign align;
-        bool sso;
-        union {
-            str s;
-            char buf[TEXT_SSO_SIZE];
-        };
+    f32 size;
+    TextAlign align;
+    bool sso;
+    union {
+        str s;
+        char buf[TEXT_SSO_SIZE];
     };
 };
 

@@ -1,3 +1,4 @@
+#include "atlas.h"
 #include "marrow/marrow.h"
 #define BUGGIN_SIM
 #include "base.c"
@@ -46,6 +47,8 @@ STRUCT(Bug)
     Loadout loadout;
 
     EntityHandle entity;
+    EntityHandle hpbar;
+    EntityHandle hpbar_bar;
     EntityHandle body;
     EntityHandle segments[MAX_SEGMENTS];
     u32 n_segments;
@@ -264,6 +267,26 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
         e->link.follow = last ? bug.entity : bug.segments[i + 1];
         SpriteId follow_sprite = last ? info->body : scene_get_entity(sim->scene, e->link.follow)->sprite.id;
         e->link.dist = vec2_norm(sprite_get_tag(follow_sprite, SpriteTag_follow)->pos) * 0.85f;
+    }
+
+    {
+        bug.hpbar = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = sstr("hpbar"),
+            .parent = sim->root,
+            .sprite.id = SPRITE_HPBAR_BORDER,
+            .sprite.layer = Layer_Hpbar2
+        );
+        bug.hpbar_bar = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = sstr("hpbar_bar"),
+            .parent = bug.hpbar,
+            .local.pos = sprite_get_tag_pos(SPRITE_HPBAR_BORDER, SpriteTag_hpbar),
+            .local.scale = VEC2_ONE,
+            .sprite.id = SPRITE_HPBAR,
+            .sprite.layer = Layer_Hpbar
+        );
+        scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = sstr("hpbar_bg"),
+            .parent = bug.hpbar,
+            .sprite.id = SPRITE_HPBAR_BACKGROUND,
+            .sprite.layer = Layer_Hpbar
+        );
     }
 
     sim_spawn_weapons(sim, &bug);
@@ -570,6 +593,18 @@ void sim_tick_arena(Sim* sim)
     }
 }
 
+void sim_tick_healthbars(Sim* sim, Bug* bug)
+{
+    Entity* bar2 = scene_get_entity(sim->scene, bug->hpbar);
+    bar2->world.pos = vec2_sub(scene_get_entity(sim->scene, bug->entity)->world.pos, vec2_y(100.0f));
+    entity_apply_world(bar2);
+
+    Entity* bar = scene_get_entity(sim->scene, bug->hpbar_bar);
+    bar->local.scale.x = max(bug->hp / bug->stats.max_hp, 0.0f);
+    entity_apply_local(bar);
+    if (bug == &sim->player) bar->sprite.tint = COLOR_GREEN;
+}
+
 ENUM(SimTickResult, u8)
 {
     SimTickResult_None,
@@ -602,6 +637,8 @@ SimTickResult sim_tick(Sim* sim, SimInput input)
     sim_tick_segments(sim, &sim->enemy);
     sim_tick_collisions(sim);
     sim_tick_arena(sim);
+    sim_tick_healthbars(sim, &sim->player);
+    sim_tick_healthbars(sim, &sim->enemy);
 
     if (sim->enemy.hp <= 0.0f)  return SimTickResult_Win;
     if (sim->player.hp <= 0.0f) return SimTickResult_Lose;
