@@ -1,16 +1,22 @@
 [
+  { "name": "dmg1", "rarity": "Last", "add": { "damage": 10.0 } },
+
   { "name": "common1", "rarity": "Common", "add": { "damage": 10.0 } },
   { "name": "common2", "rarity": "Common", "mul": { "damage": 1.0 } },
   { "name": "common3", "rarity": "Common", "add": { "damage": 30.0 } },
-  { "name": "common4", "rarity": "Common", "mul": { "damage": 10.0 } },
 
-  { "name": "Rare1", "rarity": "Rare", "add": { "damage": 10.0 } },
-  { "name": "Rare2", "rarity": "Rare", "mul": { "damage": 1.0 } },
-  { "name": "Rare3", "rarity": "Rare", "add": { "damage": 30.0 } },
-  { "name": "Rare4", "rarity": "Rare", "mul": { "damage": 10.0 } },
+  { "name": "fire", "rarity": "Common", "add": { "fire": 1.0 } },
+  { "name": "ice", "rarity": "Common", "add": { "ice": 1.0 } },
+  { "name": "poison", "rarity": "Common", "add": { "poison": 1.0 } },
 
-  { "name": "Epic1", "rarity": "Epic", "add": { "damage": 10.0 } },
-  { "name": "Epic2", "rarity": "Epic", "mul": { "damage": 1.0 } },
-  { "name": "Epic3", "rarity": "Epic", "add": { "damage": 30.0 } },
-  { "name": "Epic4", "rarity": "Epic", "mul": { "damage": 10.0 } }
+  {
+    "name": "Rare1",
+    "rarity": "Rare",
+    "trigger": {
+      "type": "OnFire",
+      "add": { "fire_rate": 1.1 }
+    }
+  },
+
+  { "name": "Epic1", "rarity": "Epic", "add": { "damage": 10.0 } }
 ]

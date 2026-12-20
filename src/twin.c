@@ -100,8 +100,7 @@ void tweens_update(Tweens* t, Scene* scene, f32 dt)
             }
 
             if (FLAG_HAS(tween->flags, Tween_Delete)) scene_delete_entity(scene, tween->target);
-            t->tweens[i] = t->tweens[--t->n_tweens];
-            i--;
+            t->tweens[i--] = t->tweens[--t->n_tweens];
         }
     }
 }
@@ -113,6 +112,16 @@ void tween_add(Tweens* t, Tween tween, f32* to) {
     buf_copy(new->to, to, new->count * sizeof(f32));
 }
 
+void tween_clear(Tweens* t, EntityHandle e)
+{
+    for (i32 i = 0; i < (i32)t->n_tweens; i++)
+    {
+        Tween* tw = &t->tweens[i];
+        if (!entity_handle_eq(tw->target, e)) continue;
+        t->tweens[i--] = t->tweens[--t->n_tweens];
+    }
+}
+
 #define _tween(tweens, handle, field, to_, duration_, ease_, ...) do {\
     typeof(((Entity*)0)->field) to__ = to_;\
     tween_add((tweens), (Tween){\
@@ -122,3 +131,4 @@ void tween_add(Tweens* t, Tween tween, f32* to) {
 } while (0)
 
 #define tween_game(...) _tween(&tweens.game, __VA_ARGS__)
+#define tween_game_clear(ent) tween_clear(&tweens.game, ent)

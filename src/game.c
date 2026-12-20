@@ -1,6 +1,3 @@
-#include "atlas.h"
-#include "marrow/alloc.h"
-#include "marrow/marrow.h"
 #define BUGGIN_GAME
 #include "base.c"
 
@@ -273,7 +270,7 @@ Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
 
     u32 n_upgrades = picks - weapon_picks;
     for (u32 i = 0; i < n_upgrades; i++)
-        l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), rng);
+        l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), l.upgrades, l.n_upgrades, rng);
 
     return l;
 }
@@ -285,7 +282,8 @@ void game_picking_pick_upgrades(void)
 
     for (u32 i = 0; i < game.playing.enemy.n_upgrades; i++)
     {
-        scene_get_entity(game.scene, game.playing.arena.enemy_items[i])->sprite.id = SPRITE_ITEM1;
+        Entity* e = scene_get_entity(game.scene, game.playing.arena.enemy_items[i]);
+        e->sprite.id = SPRITE_ITEM1;
     }
 
     if (game.playing.upgrades.weapons)
@@ -314,8 +312,7 @@ void game_picking_pick_upgrades(void)
             entity_apply_local(box);
 
             Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
-            UpgradeInfoId id = stats_pick_upgrade(stats_pick_rarity(&game.playing.rng.run), &game.playing.rng.run);
-            game.playing.upgrades.o[i].id = id;
+            game.playing.upgrades.o[i].id =stats_pick_upgrade(stats_pick_rarity(&game.playing.rng.run), game.playing.player.upgrades, game.playing.player.n_upgrades, &game.playing.rng.run);
             item->sprite.id = SPRITE_ITEM1;
         }
     }
@@ -547,7 +544,8 @@ void game_tick_playing(void)
 
             for (u32 i = 0; i < game.playing.player.n_upgrades; i++)
             {
-                scene_get_entity(game.scene, game.playing.arena.player_items[i])->sprite.id = SPRITE_ITEM1;
+                Entity* e = scene_get_entity(game.scene, game.playing.arena.player_items[i]);
+                e->sprite.id = SPRITE_ITEM1;
             }
         } break;
 
@@ -563,7 +561,25 @@ void game_tick_playing(void)
                     res = sim_tick(&game.playing.sim, game.playing.input);
                     if (res != SimTickResult_None) break;
                     Entity* timer = scene_get_entity(game.scene, game.playing.sim_timer);
-                    timer->text.s = mrw_format(mem.frame, "{}\n{} - {}", (i32)(30.0f - game.playing.sim.time), (i32)game.playing.sim.player.hp, (i32)game.playing.sim.enemy.hp);
+                    timer->text.s = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
+
+                    for (u32 j = 0; j < game.playing.player.n_upgrades; j++)
+                    {
+                        if (game.playing.sim.player.upgrades[j].last_tick != game.playing.sim.ticks) continue;
+                        EntityHandle h = game.playing.arena.player_items[j];
+                        scene_get_entity(game.scene, h)->local.scale = VEC2_ONE;
+                        tween_game_clear(h);
+                        tween_game(h, local.scale, (vec2_xy(2.0f, 2.0f)), .1f, EASE_LINEAR, Tween_Local | Tween_Bounce, .repeat = 1);
+                    }
+
+                    for (u32 j = 0; j < game.playing.enemy.n_upgrades; j++)
+                    {
+                        if (game.playing.sim.enemy.upgrades[j].last_tick != game.playing.sim.ticks) continue;
+                        EntityHandle h = game.playing.arena.enemy_items[j];
+                        scene_get_entity(game.scene, h)->local.scale = VEC2_ONE;
+                        tween_game_clear(h);
+                        tween_game(h, local.scale, (vec2_xy(2.0f, 2.0f)), .1f, EASE_LINEAR, Tween_Local | Tween_Bounce, .repeat = 1);
+                    }
                 }
 
                 if (res != SimTickResult_None)

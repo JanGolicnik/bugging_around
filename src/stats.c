@@ -4,7 +4,7 @@
 #define MAX_WEAPONS 8
 #define MAX_UPGRADES 256
 
-#define XStats X(fire_rate) X(damage) X(max_hp) X(armor)
+#define XStats X(fire_rate) X(damage) X(max_hp) X(armor) X(fire) X(poison) X(ice)
 
 #define X(name) Stat_##name,
 ENUM(Stat, u8) { XStats Stat_Count };
@@ -24,7 +24,7 @@ STRUCT(Stats)
 };
 #undef X
 
-#define XUpgradeRarity X(Common) X(Rare) X(Epic)
+#define XUpgradeRarity X(Last) X(Common) X(Rare) X(Epic)
 
 #define X(name) UpgradeRarity_##name,
 ENUM(UpgradeRarity, u8) { XUpgradeRarity UpgradeRarity_Count };
@@ -299,15 +299,15 @@ void upgrades_load(Allocator* a)
 UpgradeRarity stats_pick_rarity(mrw_rng* rng)
 {
     u32 total = 0;
-    for (u32 r = 0; r < UpgradeRarity_Count; r++) total += _upgrade_rarity_weight[r];
+    for (u32 r = UpgradeRarity_Common; r < UpgradeRarity_Count; r++) total += _upgrade_rarity_weight[r];
 
     u32 roll = mrw_random_u32_to(rng, total);
-    for (u32 rarity = 0; rarity < UpgradeRarity_Count; rarity++)
+    for (u32 rarity = UpgradeRarity_Common; rarity < UpgradeRarity_Count; rarity++)
     {
         if (roll < _upgrade_rarity_weight[rarity]) return rarity;
         roll -= _upgrade_rarity_weight[rarity];
     }
-    return UpgradeRarity_Epic;
+    return UpgradeRarity_Last;
 }
 
 WeaponType stats_pick_weapon(mrw_rng* rng)
@@ -315,16 +315,26 @@ WeaponType stats_pick_weapon(mrw_rng* rng)
     return WeaponType_None + mrw_random_u32_to(rng, WeaponType_Count - 1) + 1;
 }
 
-UpgradeInfoId stats_pick_upgrade(UpgradeRarity rarity, mrw_rng* rng)
+UpgradeInfoId stats_pick_upgrade(UpgradeRarity rarity, UpgradeInfoId* prev, u32 n_prev, mrw_rng* rng)
 {
     u32 n = 0;
-    for (UpgradeInfoId id = 0; id < n_upgrades; id++)
+    for (UpgradeInfoId id = 0; id < n_upgrades; id++) {
+        bool found = false;
+        for (u32 i = 0; i < n_prev && !found; i++) found = id == prev[i];
+        if (found) continue;
         n += upgrades[id].rarity == rarity ? 1 : 0;
+    }
+
+    if (n == 0) return 0;
 
     n = mrw_random_u32_to(rng, n);
-    for (UpgradeInfoId id = 0; id < n_upgrades; id++)
+    for (UpgradeInfoId id = 0; id < n_upgrades; id++) {
+        bool found = false;
+        for (u32 i = 0; i < n_prev && !found; i++) found = id == prev[i];
+        if (found) continue;
         if (upgrades[id].rarity == rarity && n-- == 0)
             return id;
+    }
 
     mrw_abort("shouldnt happen");
     return 0;

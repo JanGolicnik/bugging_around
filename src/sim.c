@@ -40,6 +40,7 @@ STRUCT(BugEffect)
 STRUCT(BugUpgrade)
 {
     u32 stacks;
+    u32 last_tick;
 };
 
 STRUCT(Bug)
@@ -154,6 +155,7 @@ void bug_trigger(Sim* sim, Bug* bug, UpgradeTrigger type)
         if (u->trigger.type != type) continue;
         if (u->max_stacks && bug->upgrades[i].stacks >= u->max_stacks) continue;
         bug->upgrades[i].stacks++;
+        bug->upgrades[i].last_tick = sim->ticks;
         any_triggered = true;
     }
 
@@ -492,9 +494,9 @@ void sim_on_bullet_hit(Sim* sim, Entity* bullet, EntityHandle bullet_h, Entity* 
     if (target)
     {
         target->hp -= damage * (100.0f / (100.0f + target->stats.armor));
-        target->effects[Effect_fire].stacks += 1;
-        target->effects[Effect_ice].stacks += 1;
-        target->effects[Effect_poison].stacks += 1;
+        if (shooter->stats.poison) target->effects[Effect_poison].stacks += 1;
+        if (shooter->stats.fire) target->effects[Effect_fire].stacks += 1;
+        if (shooter->stats.ice) target->effects[Effect_ice].stacks += 1;
         if (target->effects[Effect_fire].stacks) target->effects[Effect_fire].counter += damage;
         if (shooter) bug_trigger(sim, shooter, UpgradeTrigger_OnHit);
         bug_trigger(sim, target, UpgradeTrigger_OnDamaged);
