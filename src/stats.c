@@ -1,3 +1,4 @@
+#include "marrow/marrow.h"
 #define BUGGIN_STATS
 #include "base.c"
 
@@ -310,9 +311,18 @@ UpgradeRarity stats_pick_rarity(mrw_rng* rng)
     return UpgradeRarity_Last;
 }
 
-WeaponType stats_pick_weapon(mrw_rng* rng)
+WeaponType stats_pick_weapon(WeaponTypeSlice prev, mrw_rng* rng)
 {
-    return WeaponType_None + mrw_random_u32_to(rng, WeaponType_Count - 1) + 1;
+    u32 n = mrw_random_u32_to(rng, WeaponType_Count - 1 - slice_count(prev));
+    mrw_debug_val(n);
+    mrw_debug_val(slice_count(prev));
+    for (u32 i = WeaponType_None + 1; i < WeaponType_Count; i++) {
+        bool found = false;
+        for (u32 j = 0; j < slice_count(prev) && !found; j++) found = i == slice_at(prev, j);
+        if (found) continue;
+        if (n-- == 0) return i;
+    }
+    return WeaponType_None;
 }
 
 UpgradeInfoId stats_pick_upgrade(UpgradeRarity rarity, UpgradeInfoId* prev, u32 n_prev, mrw_rng* rng)

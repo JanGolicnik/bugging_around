@@ -1,5 +1,3 @@
-#include "atlas.h"
-#include "marrow/marrow.h"
 #define BUGGIN_SIM
 #include "base.c"
 
@@ -313,7 +311,7 @@ void sim_dmg_text(Sim* sim, vec2s pos, str text, vec4s color)
     EntityHandle dmg = scene_create_entity(sim->scene, CT_Transform | CT_Text, .name = str("dmg"),
         .parent = sim->root,
         .world = { .pos = pos, .scale = VEC2_ONE },
-        .text.layer = Layer_Debug,
+        .text.layer = Layer_Hpbar2,
         .text.tint = color
     );
     entity_set_text_sso(scene_get_entity(sim->scene, dmg), text);

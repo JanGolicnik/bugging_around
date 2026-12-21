@@ -42,6 +42,9 @@ struct {
 
     struct {
         PlayingState state;
+        bool paused;
+        EntityHandle pause_btn;
+        EntityHandle paused_text;
         struct {
             mrw_rng run; // first_start_time + run index, more bit stable cez saving
             mrw_rng battle; // kopiran iz run
@@ -169,6 +172,20 @@ void game_tick_reels(void)
 
 void game_playing_tick_ui(void)
 {
+    {
+        Entity* pause_btn = scene_get_entity(game.scene, game.playing.pause_btn);
+        FingerId f = { 0 };
+        if (is_finger_down(&f, .at = pause_btn->world.pos, .radius = entity_sprite_size(pause_btn).x))
+        {
+            finger_consume(f);
+
+            game.playing.paused = !game.playing.paused;
+        }
+    }
+
+    if (game.playing.paused)
+        return;
+
     switch (game.playing.state)
     {
         case PlayingState_Starting:
@@ -288,6 +305,7 @@ void game_picking_pick_upgrades(void)
 
     if (game.playing.upgrades.weapons)
     {
+        WeaponType prev[2] = { 0 };
         for (u32 i = 0; i < 2; i++)
         {
             Entity* box = scene_get_entity(game.scene, game.playing.upgrades.o[i].box);
@@ -295,8 +313,8 @@ void game_picking_pick_upgrades(void)
             entity_apply_local(box);
 
             Entity* item = scene_get_entity(game.scene, game.playing.upgrades.o[i].item);
-            WeaponType id = stats_pick_weapon(&game.playing.rng.run);
-            game.playing.upgrades.o[i].weapon = id;
+            WeaponType id = stats_pick_weapon((WeaponTypeSlice)slice_to(prev, i), &game.playing.rng.run);
+            prev[i] = game.playing.upgrades.o[i].weapon = id;
             item->sprite.id = weapons[id].sprite;
         }
 
@@ -375,6 +393,21 @@ void game_init_playing(void)
     game.state = GameState_Playing;
 
     game.playing.root = scene_create_entity(game.scene, CT_Transform, .name = str("playing"), .parent = game.anchors[Anchor_mm]);
+
+    game.playing.pause_btn = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("pause_btn"),
+        .parent = game.anchors[Anchor_rt],
+        .sprite = { .id = SPRITE_CANNON3, .layer = Layer_Ui },
+        .local.pos = vec2_negate(sprite_size(SPRITE_CANNON3)),
+        .local.scale = VEC2_ONE
+    );
+
+    game.playing.paused_text = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("paused_text"),
+        .parent = game.anchors[Anchor_mm],
+        .text.size = FONT_SIZE * 4.0f,
+        .text.align = TextAlign_Center,
+        .text.layer = Layer_Ui
+    );
+    entity_set_text_sso(scene_get_entity(game.scene, game.playing.paused_text), str("Paused"));
 
     {
         game.playing.arena.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
@@ -494,6 +527,15 @@ void game_tick_playing(void)
 {
     game_playing_tick_ui();
 
+    Entity* paused_text = scene_get_entity(game.scene, game.playing.paused_text);
+    if (game.playing.paused) {
+        entity_disable(paused_text, CT_Hidden);
+        return;
+    }
+    entity_enable(paused_text, CT_Hidden);
+
+    tweens_update(&tweens.game, game.scene, timer.game.dt);
+
     switch (game.playing.state)
     {
         case PlayingState_Starting:
@@ -598,9 +640,11 @@ void game_tick(void)
     switch(game.state)
     {
         case GameState_Loading:
+            tweens_update(&tweens.game, game.scene, timer.game.dt);
             game_tick_loading();
             break;
         case GameState_Menu:
+            tweens_update(&tweens.game, game.scene, timer.game.dt);
             game_tick_menu();
             break;
         case GameState_Playing:
@@ -617,8 +661,6 @@ void game_update(void)
 
     draw.scaling = 2.0f;
     draw_set_size(1179 / 2, 2556 /2);
-
-    tweens_update(&tweens.game, game.scene, timer.game.dt);
 
     RIPPLE( FORM( .width = FROM_CHILD, .height = FROM_CHILD), RECT( .color = RIPPLE_RGBA(0x2e2e2ebf), .radiusBR = .15f ) )
     {
