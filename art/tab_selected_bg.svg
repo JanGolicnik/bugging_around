@@ -1,0 +1,23 @@
+<svg width="443" height="252" viewBox="0 0 443 252" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="tab_selected_bg">
+<g id="Rectangle 3" filter="url(#filter0_i_180_2781)">
+<rect width="443" height="252" fill="url(#paint0_linear_180_2781)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_i_180_2781" x="0" y="0" width="443" height="256" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feBlend mode="normal" in="SourceGraphic" in2="BackgroundImageFix" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="4"/>
+<feGaussianBlur stdDeviation="2"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.3 0"/>
+<feBlend mode="normal" in2="shape" result="effect1_innerShadow_180_2781"/>
+</filter>
+<linearGradient id="paint0_linear_180_2781" x1="221.5" y1="0" x2="221.5" y2="252" gradientUnits="userSpaceOnUse">
+<stop stop-color="#99866B"/>
+<stop offset="1" stop-color="#D3FFB2"/>
+</linearGradient>
+</defs>
+</svg>

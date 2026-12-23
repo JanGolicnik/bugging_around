@@ -106,8 +106,8 @@ static void load_sprite(Sprite* s, resvg_options* opt) {
 
     s->w  = x1 - x0 + 1;
     s->h  = y1 - y0 + 1;
-    s->ox = size.width  * 0.5f;
-    s->oy = size.height * 0.5f;
+    s->ox = s->w * 0.5f;
+    s->oy = s->h * 0.5f;
     s->px = mrw_alloc_n(a, u8, (usize)s->w * s->h * 4);
     for (i32 y = 0; y < s->h; y++)
     {

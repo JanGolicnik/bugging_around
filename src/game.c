@@ -28,6 +28,16 @@ STRUCT(ScreenRoot)
 };
 #undef X
 
+#define XSettings X(music, "Music") X(sfx, "Sfx") X(fast_mode, "Fast mode") X(cheats, "Cheats")
+
+#define X(name, ...) Setting_##name,
+ENUM(Setting, u8) { XSettings Setting_Count };
+#undef X
+
+#define X(name, label) sstr(label),
+str _setting_names[Setting_Count] = { XSettings };
+#undef X
+
 struct {
     bool in_background;
     GameState state;
@@ -35,6 +45,9 @@ struct {
     Scene scene;
 
     mrw_rng rng; // za mau use
+
+    BugType bug;
+    bool settings[Setting_Count];
 
     struct {
         ScreenRoot root;
@@ -44,9 +57,12 @@ struct {
     } loading;
 
     struct {
-        EntityHandle root;
+        ScreenRoot root;
+        EntityHandle pages;
+        i32 page;
         struct {
             ScreenRoot root;
+            EntityHandle cards[BugType_Count];
         } collection;
         struct {
             ScreenRoot root;
@@ -55,7 +71,15 @@ struct {
         } battle;
         struct {
             ScreenRoot root;
+            EntityHandle panel;
+            EntityHandle header;
+            EntityHandle toggles[Setting_Count];
         } settings;
+        struct {
+            EntityHandle bg;
+            EntityHandle selected;
+            EntityHandle icons[3];
+        } tabs;
         f32 dragging_start_x;
         f32 dragging_root_world_x;
         FingerId finger;
@@ -125,21 +149,27 @@ vec2s anchor_pos(EntityHandle anchor)
     return game_entity(anchor)->world.pos;
 }
 
-ScreenRoot game_create_screen_root(str name, EntityHandle parent, vec2s anchor)
+void entity_set_size(Entity* e, vec2s size)
 {
-    ScreenRoot root = { 0 };
-    root.mm = game_create_entity(CT_Transform | CT_Anchor, .name = name,
+    e->local.scale = vec2_div(size, sprite_size(e->sprite.id));
+    entity_apply_local(e);
+}
+
+EntityHandle game_create_anchor(str name, EntityHandle parent, vec2s anchor)
+{
+    return game_create_entity(CT_Transform | CT_Anchor, .name = name,
         .parent = parent,
         .anchor = anchor,
         .local.pos = vec2_mul(draw_size(), anchor)
     );
+}
 
-#define X(n, x, y) \
-    root.n = game_create_entity(CT_Transform | CT_Anchor, .name = str(#n),\
-        .parent = root.mm,\
-        .anchor = vec2_xy(x, y),\
-        .local.pos = vec2_mul(draw_size(), vec2_xy(x, y))\
-    );
+ScreenRoot game_create_screen_root(str name, EntityHandle parent, vec2s anchor)
+{
+    ScreenRoot root = { 0 };
+    root.mm = game_create_anchor(name, parent, anchor);
+
+#define X(n, x, y) root.n = game_create_anchor(str(#n), root.mm, vec2_xy(x, y));
     XAnchors
 #undef X
 
@@ -275,37 +305,134 @@ void game_init_loading(void)
     game.loading.start_time = timer.game.time;
 }
 
+void game_init_menu_collection(void)
+{
+    for (i32 i = 0; i < BugType_Count; i++)
+    {
+        EntityHandle column = game_create_anchor(str("column"), game.menu.collection.root.mm, vec2_xy((i - 1) / 3.0f, 0.5f));
+
+        EntityHandle card = game.menu.collection.cards[i] = game_create_entity(CT_Transform | CT_Sprite, .name = str("card"),
+            .parent = column,
+            .sprite = { .id = SPRITE_BUG_BORDER, .layer = Layer_Background1 },
+            .local.pos.y = -544.0f
+        );
+        game_create_entity(CT_Transform | CT_Sprite, .name = str("bug"),
+            .parent = card,
+            .sprite = { .id = bugs[i].body, .layer = Layer_Background2 },
+            .local.rot = GLM_PI_2f
+        );
+
+        EntityHandle hidden_card = game_create_entity(CT_Transform | CT_Sprite, .name = str("hidden_card"),
+            .parent = column,
+            .sprite = { .id = SPRITE_BUG_BORDER, .layer = Layer_Background1 },
+            .local.pos.y = -1062.0f
+        );
+        game_create_entity(CT_Transform | CT_Sprite, .name = str("hidden_bug"),
+            .parent = hidden_card,
+            .sprite = { .id = SPRITE_HIDDEN_BUG, .layer = Layer_Background2 }
+        );
+    }
+}
+
+void game_init_menu_settings(void)
+{
+    ScreenRoot* root = &game.menu.settings.root;
+
+    game.menu.settings.panel = game_create_entity(CT_Transform | CT_Sprite, .name = str("panel"),
+        .parent = root->mm,
+        .sprite = { .id = SPRITE_PIXEL, .tint = RGB(0.93f, 0.93f, 0.93f), .layer = Layer_Background1 },
+        .local.pos.y = -82.0f
+    );
+
+    game.menu.settings.header = game_create_entity(CT_Transform | CT_Sprite, .name = str("header"),
+        .parent = root->mt,
+        .sprite = { .id = SPRITE_PIXEL, .tint = RGB(0.85f, 0.85f, 0.85f), .layer = Layer_Background1 },
+        .local.pos.y = -406.0f
+    );
+
+    game_create_entity(CT_Transform | CT_Sprite, .name = str("title"),
+        .parent = root->mt,
+        .sprite = { .id = SPRITE_SETTINGS, .layer = Layer_Background2 },
+        .local.pos.y = -406.0f
+    );
+
+    for (u32 i = 0; i < Setting_Count; i++)
+    {
+        f32 y = -672.0f - i * 262.0f;
+
+        game_create_entity(CT_Transform | CT_Text, .name = str("label"),
+            .parent = root->lt,
+            .text = { .s = _setting_names[i], .size = 142.0f, .tint = RGB(0.23f, 0.28f, 0.34f), .layer = Layer_Background2 },
+            .local.pos = vec2_xy(178.0f, y - 27.0f)
+        );
+
+        game.menu.settings.toggles[i] = game_create_entity(CT_Transform | CT_Sprite, .name = str("toggle"),
+            .parent = root->rt,
+            .sprite = { .id = SPRITE_SETTINGS_OFF, .layer = Layer_Background2 },
+            .local.pos = vec2_xy(-226.0f, y)
+        );
+    }
+}
+
+void game_init_menu_tabs(void)
+{
+    game.menu.tabs.bg = game_create_entity(CT_Transform | CT_Sprite, .name = str("tab_bg"),
+        .parent = game.menu.root.mb,
+        .sprite = { .id = SPRITE_TAB_BG, .layer = Layer_TabBar },
+        .local.pos.y = 126.0f
+    );
+
+    game.menu.tabs.selected = game_create_entity(CT_Transform | CT_Sprite, .name = str("tab_selected"),
+        .parent = game.menu.root.mb,
+        .sprite = { .id = SPRITE_TAB_SELECTED_BG, .layer = Layer_TabSelected },
+        .local.pos.y = 126.0f
+    );
+
+    SpriteId icons[3] = { SPRITE_HIDDEN_BUG, SPRITE_TAB_BATTLE, SPRITE_TAB_SETTINGS };
+    array_for_each_i(icons, i)
+    {
+        EntityHandle tab = game_create_anchor(str("tab"), game.menu.root.mm, vec2_xy(((i32)i - 1) / 3.0f, -0.5f));
+        game.menu.tabs.icons[i] = game_create_entity(CT_Transform | CT_Sprite, .name = str("tab_icon"),
+            .parent = tab,
+            .sprite = { .id = icons[i], .layer = Layer_Ui },
+            .local.pos.y = 175.0f
+        );
+    }
+}
+
 void game_init_menu(void)
 {
     game.state = GameState_Menu;
 
-    game.menu.root = game_create_entity(CT_Transform, .name = sstr("menu"));
-    game.menu.collection.root = game_create_screen_root(str("collection"), game.menu.root, vec2_x(-1.0f));
-    game.menu.battle.root = game_create_screen_root(str("battle"), game.menu.root, VEC2_ZERO);
-    game.menu.settings.root = game_create_screen_root(str("settings"), game.menu.root, vec2_x(1.0f));
+    game.menu.root = game_create_screen_root(str("menu"), game.scene.root, VEC2_ZERO);
+    game.menu.pages = game_create_entity(CT_Transform, .name = str("pages"), .parent = game.menu.root.mm);
+    game.menu.collection.root = game_create_screen_root(str("collection"), game.menu.pages, vec2_x(-1.0f));
+    game.menu.battle.root = game_create_screen_root(str("battle"), game.menu.pages, VEC2_ZERO);
+    game.menu.settings.root = game_create_screen_root(str("settings"), game.menu.pages, vec2_x(1.0f));
 
-    game.menu.battle.arena = game_create_entity(CT_Transform | CT_Sprite, .name = sstr("arena"),
+    game.menu.battle.arena = game_create_entity(CT_Transform | CT_Sprite, .name = str("arena"),
         .parent = game.menu.battle.root.mm,
-        .sprite = { .id = SPRITE_ARENA },
+        .sprite.id = SPRITE_ARENA,
+        .local.pos.y = 139.0f
     );
 
-    game_create_entity(CT_Transform | CT_Sprite, .name = sstr("arena"),
-        .parent = game.menu.settings.root.mm,
-        .sprite = { .id = SPRITE_ARENA },
+    game.menu.battle.play_btn = game_create_entity(CT_Transform | CT_Sprite, .name = str("play_btn"),
+        .parent = game.menu.battle.root.mm,
+        .sprite.id = SPRITE_ENTER,
+        .local.pos.y = -538.0f
     );
 
-    game_create_entity(CT_Transform | CT_Sprite, .name = sstr("arena"),
-        .parent = game.menu.collection.root.mm,
-        .sprite = { .id = SPRITE_ARENA },
+    game_init_menu_collection();
+    game_init_menu_settings();
+    game_init_menu_tabs();
+
+    game_create_entity(CT_Transform | CT_Sprite, .name = str("background"),
+        .parent = game.menu.root.mm,
+        .sprite = { .id = SPRITE_PIXEL, .tint = RGB(1.0f, 0.80f, 0.51f) },
+        .local.scale = vec2_splat(10000.0f)
     );
 
-    game.menu.battle.play_btn = game_create_entity(CT_Transform | CT_Sprite, .name = sstr("play_btn"),
-        .parent = game.menu.battle.root.mb,
-        .sprite = { .id = SPRITE_ENTER },
-        .local = { .pos.y = sprite_size(SPRITE_ENTER).y, .scale = VEC2_ONE }
-    );
-
-    game_fade_in(game.menu.root, 0.5f, 0.0f);
+    game_fade_in(game.menu.root.mm, 0.5f, 0.0f);
 }
 
 f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
@@ -561,7 +688,7 @@ void game_init_playing(void)
         .text.layer = Layer_Debug
     );
 
-    game.playing.player = (Loadout) { .bug = BugType_Stinkbug, .weapons = { WeaponType_Cannon1 } };
+    game.playing.player = (Loadout) { .bug = game.bug, .weapons = { WeaponType_Cannon1 } };
 
     game.playing.battle_index = 0;
 
@@ -578,16 +705,78 @@ void game_tick_loading(void)
     }
 }
 
+void game_tick_menu_collection(void)
+{
+    for (u32 i = 0; i < BugType_Count; i++)
+    {
+        Entity* card = game_entity(game.menu.collection.cards[i]);
+        FingerId f;
+        if (is_finger_pressed(&f, .at = card->world.pos, .wh = sprite_size(SPRITE_BUG_BORDER)))
+        {
+            finger_consume(f);
+            game.bug = i;
+        }
+        card->sprite.id = game.bug == i ? SPRITE_BUG_BORDER_ACTIVE : SPRITE_BUG_BORDER;
+    }
+}
+
+void game_tick_menu_settings(void)
+{
+    entity_set_size(game_entity(game.menu.settings.panel), vec2_xy(draw_width() - 104.0f, draw_height() - 862.0f));
+    entity_set_size(game_entity(game.menu.settings.header), vec2_xy(draw_width() - 104.0f, 214.0f));
+
+    for (u32 i = 0; i < Setting_Count; i++)
+    {
+        Entity* toggle = game_entity(game.menu.settings.toggles[i]);
+        FingerId f;
+        if (is_finger_pressed(&f, .at = toggle->world.pos, .wh = entity_sprite_size(toggle)))
+        {
+            finger_consume(f);
+            game.settings[i] = !game.settings[i];
+            audio_layer_set_volume(AudioLayer_Music, game.settings[Setting_music]);
+            audio_layer_set_volume(AudioLayer_Sfx, game.settings[Setting_sfx]);
+            audio_layer_set_volume(AudioLayer_Ui, game.settings[Setting_sfx]);
+        }
+        toggle->sprite.id = game.settings[i] ? SPRITE_SETTINGS_ON : SPRITE_SETTINGS_OFF;
+    }
+}
+
+void game_tick_menu_tabs(void)
+{
+    f32 tab_width = draw_width() / 3.0f;
+
+    entity_set_size(game_entity(game.menu.tabs.bg), vec2_xy(draw_width(), 251.0f));
+
+    Entity* selected = game_entity(game.menu.tabs.selected);
+    selected->local.pos.x = game_entity(game.menu.pages)->world.pos.x / -3.0f;
+    entity_set_size(selected, vec2_xy(tab_width, 252.0f));
+
+    array_for_each_i(game.menu.tabs.icons, i)
+    {
+        Entity* icon = game_entity(game.menu.tabs.icons[i]);
+        FingerId f;
+        if (is_finger_pressed(&f, .at = icon->world.pos, .wh = vec2_xy(tab_width, 350.0f)))
+        {
+            finger_consume(f);
+            game.menu.page = (i32)i - 1;
+        }
+    }
+}
+
 void game_tick_menu(void)
 {
-    Entity* root = game_entity(game.menu.root);
+    game_tick_menu_collection();
+    game_tick_menu_settings();
+    game_tick_menu_tabs();
+
+    Entity* pages = game_entity(game.menu.pages);
     Entity* play_btn = game_entity(game.menu.battle.play_btn);
     FingerId f = { 0 };
-    f32 w = draw_width() * 0.5f;
+    f32 w = draw_width();
     if (is_finger_down(&f, .at = play_btn->world.pos, .wh = sprite_size(play_btn->sprite.id)))
     {
         finger_consume(f);
-        scene_delete_entity(&game.scene, game.menu.root);
+        scene_delete_entity(&game.scene, game.menu.root.mm);
         buf_set(&game.menu, 0, sizeof(game.menu));
         game_init_playing();
     }
@@ -597,22 +786,21 @@ void game_tick_menu(void)
         f32 finger_x = finger_pos(game.menu.finger).x;
         if (game.menu.dragging_start_x == 0.0f)
         {
-            game.menu.dragging_start_x = root->world.pos.x - finger_x;
+            game.menu.dragging_start_x = pages->world.pos.x - finger_x;
         }
         else
         {
-            root->world.pos.x = clamp(finger_x + game.menu.dragging_start_x, -w * 2.0f, w * 2.0f);
-            entity_apply_world(root);
+            pages->world.pos.x = clamp(finger_x + game.menu.dragging_start_x, -w, w);
+            game.menu.page = -(i32)roundf(pages->world.pos.x / w);
+            entity_apply_world(pages);
         }
     }
     else
     {
         game.menu.dragging_start_x = 0.0f;
-        f32 target = 0.0f;
-        if (root->world.pos.x < -w)     target = w * -2.0f;
-        else if (root->world.pos.x > w) target = w * 2.0f;
-        root->world.pos.x += (target - root->world.pos.x) * (1.0f - expf(-timer.game.dt * 10.0f));
-        entity_apply_world(root);
+        f32 target = -game.menu.page * w;
+        pages->world.pos.x += (target - pages->world.pos.x) * (1.0f - expf(-timer.game.dt * 10.0f));
+        entity_apply_world(pages);
     }
 }
 
@@ -846,7 +1034,7 @@ SDL_AppResult game_on_event(SDL_Event* e)
 
         } break;
 
-        case SDL_EVENT_WINDOW_RESIZED: {
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: {
             f32 w = (f32)e->window.data1 * draw.scaling;
             f32 h = (f32)e->window.data2 * draw.scaling;
             EntityIter iter = { .include = CT_Anchor };
@@ -867,6 +1055,9 @@ bool game_init(void)
 {
     game.scene = scene_new(mem.stable);
     scene_root(&game.scene)->scene = &game.scene;
+
+    game.settings[Setting_music] = true;
+    game.settings[Setting_sfx] = true;
 
     game_init_loading();
     //game_init_playing();

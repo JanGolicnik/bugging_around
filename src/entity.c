@@ -49,6 +49,8 @@ ENUM(Layer, u16) {
     Layer_Turrets,
     Layer_Hpbar,
     Layer_Hpbar2,
+    Layer_TabBar,
+    Layer_TabSelected,
     Layer_Ui,
     Layer_Fade,
     Layer_Debug,

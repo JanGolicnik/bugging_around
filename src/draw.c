@@ -113,14 +113,15 @@ void draw_load_sprites(void)
     });
 
     GPUSprite sprites_buffer[SPRITE_COUNT + FONT_N_CHARS] = { 0 };
+    f32 half_texel = 0.5f / ATLAS_SIZE;
     array_for_each_i(sprites, i)
     {
         const SpriteInfo* s = &sprites[i];
         vec2s size = {{ s->w, s->h }};
         vec2s origin = {{ size.x * 0.5f - s->ox, s->oy - size.y * 0.5f }};
         GPUSprite out = {
-            .uv0 = { s->u0, s->v0 },
-            .uv1 = { s->u1, s->v1 },
+            .uv0 = { s->u0 + half_texel, s->v0 - half_texel },
+            .uv1 = { s->u1 - half_texel, s->v1 + half_texel },
             .size_px = { size.x, size.y },
             .origin_px = { origin.x, origin.y },
             .page = s->page,
