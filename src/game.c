@@ -17,6 +17,12 @@ ENUM(PlayingState, u16)
     PlayingState_Battle,
 };
 
+STRUCT(ScreenRoot)
+{
+    EntityHandle root;
+    EntityHandle anchors[9];
+};
+
 struct {
     bool in_background;
     GameState state;
@@ -25,11 +31,10 @@ struct {
     u32 n_scenes;
     Scene* scene;
 
-    EntityHandle anchors[9];
-
     mrw_rng rng; // za mau use
 
     struct {
+        ScreenRoot screen;
         EntityHandle logo;
         EntityHandle metamorph;
         f32 start_time;
@@ -38,15 +43,15 @@ struct {
     struct {
         EntityHandle root;
         struct {
-            EntityHandle root;
+            ScreenRoot screen;
         } collection;
         struct {
-            EntityHandle root;
+            ScreenRoot screen;
             EntityHandle play_btn;
             EntityHandle arena;
         } battle;
         struct {
-            EntityHandle root;
+            ScreenRoot screen;
         } settings;
         f32 dragging_start_x;
         f32 dragging_root_world_x;
@@ -66,7 +71,7 @@ struct {
 
         u32 battle_index;
 
-        EntityHandle root;
+        ScreenRoot screen;
         EntityHandle sim_root;
         struct {
             EntityHandle root;
@@ -135,9 +140,30 @@ typedef enum { XAnchors } Anchor;
 
 #define game_text(...) text(mrw_format(mem.frame, __VA_ARGS__))
 
-vec2s game_anchor(Anchor a)
+vec2s game_anchor(ScreenRoot* screen, Anchor a)
 {
-    return scene_get_entity(game.scene, game.anchors[a])->world.pos;
+    return scene_get_entity(game.scene, screen->anchors[a])->world.pos;
+}
+
+ScreenRoot game_create_screen_root(str name, EntityHandle parent, vec2s anchor)
+{
+    ScreenRoot screen = { 0 };
+    screen.root = scene_create_entity(game.scene, CT_Transform | CT_Anchor, .name = name,
+        .parent = parent,
+        .anchor = anchor,
+        .local.pos = vec2_mul(draw_size(), anchor)
+    );
+
+    array_for_each_i(_anchors, i)
+    {
+        screen.anchors[i] = scene_create_entity(game.scene, CT_Transform | CT_Anchor, .name = _anchor_names[i],
+            .parent = screen.root,
+            .anchor = _anchors[i],
+            .local.pos = vec2_mul(draw_size(), _anchors[i])
+        );
+    }
+
+    return screen;
 }
 
 void game_tick_dpad(void)
@@ -155,7 +181,7 @@ void game_tick_dpad(void)
             entity_apply_local(pad);
         }
     }
-    else if (is_finger_down(&game.playing.dpad.finger, .at = game_anchor(Anchor_mb), .wh = vec2_xy(draw_width(), 1000.0f)))
+    else if (is_finger_down(&game.playing.dpad.finger, .at = game_anchor(&game.playing.screen, Anchor_mb), .wh = vec2_xy(draw_width(), 1000.0f)))
     {
         finger_consume(game.playing.dpad.finger);
         Entity* dpad = scene_get_entity(game.scene, game.playing.dpad.root);
@@ -177,7 +203,7 @@ void game_tick_dpad(void)
 
 void game_tick_reels(void)
 {
-    if ((game.playing.fast_mode = is_finger_down(&game.playing.fast_mode_finger, .at = game_anchor(Anchor_rm), .wh = vec2_xy(200.0f, draw_height()), .length = 0.5f)))
+    if ((game.playing.fast_mode = is_finger_down(&game.playing.fast_mode_finger, .at = game_anchor(&game.playing.screen, Anchor_rm), .wh = vec2_xy(200.0f, draw_height()), .length = 0.5f)))
     {
         finger_consume(game.playing.fast_mode_finger);
     }
@@ -223,7 +249,6 @@ void game_fade_in(f32 len, f32 delay)
 {
     EntityHandle fade = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
         .sprite = {.id = SPRITE_PIXEL, .tint = COLOR_BLACK, .layer = Layer_Fade },
-        .parent = game.anchors[Anchor_mm],
         .world.scale = vec2_splat(10000.0f)
     );
 
@@ -234,7 +259,6 @@ void game_fade_out(f32 len, f32 delay)
 {
     EntityHandle fade = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
         .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_BLACK, .opacity = 0.01f, .layer = Layer_Fade },
-        .parent = game.anchors[Anchor_mm],
         .world.scale = vec2_splat(10000.0f)
     );
 
@@ -245,16 +269,18 @@ void game_init_loading(void)
 {
     game.state = GameState_Loading;
 
+    game.loading.screen = game_create_screen_root(str("loading"), game.scene->root, VEC2_ZERO);
+
     game.loading.logo = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
         .sprite.id = SPRITE_BUGGIN____AROUND,
-        .parent = game.anchors[Anchor_mm],
+        .parent = game.loading.screen.anchors[Anchor_mm],
         .world.pos.y = 400.0f,
         .world.scale = VEC2_ONE,
     );
 
     game.loading.metamorph = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
         .sprite.id = SPRITE_THE_METAMORPH,
-        .parent = game.anchors[Anchor_mm],
+        .parent = game.loading.screen.anchors[Anchor_mm],
         .world.pos.y = -400.0f,
         .world.scale = VEC2_ONE,
     );
@@ -272,31 +298,27 @@ void game_init_menu(void)
     game.state = GameState_Menu;
 
     game.menu.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("menu"));
-    game.menu.collection.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("collection"), .parent = game.menu.root);
-    game.menu.battle.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("battle"), .parent = game.menu.root);
-    game.menu.settings.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("settings"), .parent = game.menu.root);
+    game.menu.collection.screen = game_create_screen_root(str("collection"), game.menu.root, vec2_x(-1.0f));
+    game.menu.battle.screen = game_create_screen_root(str("battle"), game.menu.root, VEC2_ZERO);
+    game.menu.settings.screen = game_create_screen_root(str("settings"), game.menu.root, vec2_x(1.0f));
 
     game.menu.battle.arena = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
-        .parent = game.menu.battle.root,
+        .parent = game.menu.battle.screen.root,
         .sprite = { .id = SPRITE_ARENA },
     );
 
     scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
-        .parent = game.menu.battle.root,
-        .world.pos.x = draw_width(),
-        .world.scale = VEC2_ONE,
+        .parent = game.menu.settings.screen.root,
         .sprite = { .id = SPRITE_ARENA },
     );
 
     scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
-        .parent = game.menu.battle.root,
-        .world.pos.x = -draw_width(),
-        .world.scale = VEC2_ONE,
+        .parent = game.menu.collection.screen.root,
         .sprite = { .id = SPRITE_ARENA },
     );
 
     game.menu.battle.play_btn = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("play_btn"),
-        .parent = game.anchors[Anchor_mb],
+        .parent = game.menu.battle.screen.anchors[Anchor_mb],
         .sprite = { .id = SPRITE_ENTER },
         .local = { .pos.y = sprite_size(SPRITE_ENTER).y, .scale = VEC2_ONE }
     );
@@ -399,7 +421,7 @@ void game_playing_set_state(PlayingState state)
     {
         case PlayingState_Starting: {
             if (game.playing.sim_root.valid) scene_delete_entity(game.scene, game.playing.sim_root);
-            game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.root, .name = str("sim"));
+            game.playing.sim_root = scene_create_entity(game.scene, CT_Transform, .parent = game.playing.screen.anchors[Anchor_mm], .name = str("sim"));
 
             game.playing.rng.battle = game.playing.rng.run;
             f32 mul = game_find_sim_mul(game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.arena.root, game.playing.rng.battle);
@@ -448,17 +470,17 @@ void game_init_playing(void)
 {
     game.state = GameState_Playing;
 
-    game.playing.root = scene_create_entity(game.scene, CT_Transform, .name = str("playing"), .parent = game.anchors[Anchor_mm]);
+    game.playing.screen = game_create_screen_root(str("playing"), game.scene->root, VEC2_ZERO);
 
     game.playing.pause_btn = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("pause_btn"),
-        .parent = game.anchors[Anchor_rt],
+        .parent = game.playing.screen.anchors[Anchor_rt],
         .sprite = { .id = SPRITE_CANNON3, .layer = Layer_Ui },
         .local.pos = vec2_negate(sprite_size(SPRITE_CANNON3)),
         .local.scale = VEC2_ONE
     );
 
     game.playing.paused_text = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("paused_text"),
-        .parent = game.anchors[Anchor_mm],
+        .parent = game.playing.screen.anchors[Anchor_mm],
         .text.size = FONT_SIZE * 4.0f,
         .text.align = TextAlign_Center,
         .text.layer = Layer_Ui
@@ -467,7 +489,7 @@ void game_init_playing(void)
 
     {
         game.playing.arena.root = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = str("stump"),
-            .parent = game.playing.root,
+            .parent = game.playing.screen.anchors[Anchor_mm],
             .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
         );
 
@@ -502,7 +524,7 @@ void game_init_playing(void)
 
     {
         game.playing.dpad.root = scene_create_entity(game.scene, CT_Transform, .name = str("dpad"),
-            .parent = game.anchors[Anchor_mb],
+            .parent = game.playing.screen.anchors[Anchor_mb],
             .sprite.layer = Layer_Ui,
             .local = { .pos = vec2_y(250.0f), .scale = VEC2_ONE }
         );
@@ -518,7 +540,7 @@ void game_init_playing(void)
     }
 
     game.playing.upgrades.root = scene_create_entity(game.scene, CT_Transform | CT_Hidden, .name = str("upgrades"),
-        .parent = game.anchors[Anchor_mm],
+        .parent = game.playing.screen.anchors[Anchor_mm],
         .world.pos.y = -draw_height() - 500,
         .world.scale = VEC2_ONE
     );
@@ -542,15 +564,16 @@ void game_init_playing(void)
     }
 
     game.playing.sim_timer = scene_create_entity(game.scene, CT_Transform | CT_Text, .name = str("sim_timer"),
-        .parent = game.anchors[Anchor_mt],
+        .parent = game.playing.screen.anchors[Anchor_mt],
         .local.pos.y = -200.0f,
         .local.scale = VEC2_ONE,
         .text.size = FONT_SIZE * 2.0f,
-        .text.align = TextAlign_Center
+        .text.align = TextAlign_Center,
+        .text.layer = Layer_Ui
     );
 
     game.playing.countdown = scene_create_entity(game.scene, CT_Transform | CT_Text | CT_Hidden, .name = str("countdown"),
-        .parent = game.anchors[Anchor_mm],
+        .parent = game.playing.screen.anchors[Anchor_mm],
         .text.size = FONT_SIZE * 4.0f,
         .text.align = TextAlign_Center,
         .text.layer = Layer_Debug
@@ -567,8 +590,7 @@ void game_tick_loading(void)
 {
     if (is_any_finger_down() || timer.game.time - game.loading.start_time > 4.0f)
     {
-        scene_delete_entity(game.scene, game.loading.logo);
-        scene_delete_entity(game.scene, game.loading.metamorph);
+        scene_delete_entity(game.scene, game.loading.screen.root);
         buf_set(&game.loading, 0, sizeof(game.loading));
         game_init_menu();
     }
@@ -843,11 +865,12 @@ SDL_AppResult game_on_event(SDL_Event* e)
         case SDL_EVENT_WINDOW_RESIZED: {
             f32 w = (f32)e->window.data1 * draw.scaling;
             f32 h = (f32)e->window.data2 * draw.scaling;
-            array_for_each_i(game.anchors, i)
+            EntityIter iter = { .include = CT_Anchor };
+            while (scene_next_entity(game.scene, &iter))
             {
-                Entity* anchor = scene_get_entity(game.scene, game.anchors[i]);
-                anchor->world.pos = (vec2s){{ w * _anchors[i].x, h * _anchors[i].y }};
-                entity_apply_world(anchor);
+                Entity* entity = iter.entity;
+                entity->local.pos = (vec2s){{ w * entity->anchor.x, h * entity->anchor.y }};
+                entity_apply_local(entity);
             }
         } break;
 
@@ -859,10 +882,6 @@ SDL_AppResult game_on_event(SDL_Event* e)
 bool game_init(void)
 {
     game.scene = game_new_scene();
-
-    array_for_each_i(_anchors, i) {
-        game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
-    }
 
     game_init_loading();
     //game_init_playing();

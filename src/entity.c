@@ -15,6 +15,7 @@ ENUM(Component, u16) {
     CT_Turret = BIT(10),
     CT_Bullet = BIT(11),
     CT_Barrel = BIT(12),
+    CT_Anchor = BIT(13),
 };
 
 ENUM(TextAlign, u16)
@@ -122,6 +123,8 @@ STRUCT(Entity) {
     };
 
     CollisionC collision;
+
+    vec2s anchor;
 
     struct {
         vec2s target;
