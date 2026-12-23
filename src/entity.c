@@ -49,6 +49,7 @@ ENUM(Layer, u16) {
     Layer_Hpbar,
     Layer_Hpbar2,
     Layer_Ui,
+    Layer_Fade,
     Layer_Debug,
     Layer_Count
 };

@@ -37,7 +37,20 @@ struct {
 
     struct {
         EntityHandle root;
-        EntityHandle play_btn;
+        struct {
+            EntityHandle root;
+        } collection;
+        struct {
+            EntityHandle root;
+            EntityHandle play_btn;
+            EntityHandle arena;
+        } battle;
+        struct {
+            EntityHandle root;
+        } settings;
+        f32 dragging_start_x;
+        f32 dragging_root_world_x;
+        FingerId finger;
     } menu;
 
     struct {
@@ -206,16 +219,26 @@ void game_playing_tick_ui(void)
     }
 }
 
-void game_fade_in(f32 delay)
+void game_fade_in(f32 len, f32 delay)
 {
     EntityHandle fade = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
-        .sprite.id = SPRITE_PIXEL,
-        .sprite.tint = COLOR_BLACK,
+        .sprite = {.id = SPRITE_PIXEL, .tint = COLOR_BLACK, .layer = Layer_Fade },
         .parent = game.anchors[Anchor_mm],
         .world.scale = vec2_splat(10000.0f)
     );
 
-    tween_game(fade, sprite.opacity, 0.0f, 1.0f, EASE_OUT, Tween_Delete, .delay = delay);
+    tween_game(fade, sprite.opacity, 0.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
+}
+
+void game_fade_out(f32 len, f32 delay)
+{
+    EntityHandle fade = scene_create_entity(game.scene, CT_Transform | CT_Sprite,
+        .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_BLACK, .opacity = 0.01f, .layer = Layer_Fade },
+        .parent = game.anchors[Anchor_mm],
+        .world.scale = vec2_splat(10000.0f)
+    );
+
+    tween_game(fade, sprite.opacity, 1.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
 }
 
 void game_init_loading(void)
@@ -238,7 +261,8 @@ void game_init_loading(void)
 
     tween_game(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World, .repeat = -1);
 
-    game_fade_in(2.0f);
+    game_fade_in(1.0f, 1.0f);
+    game_fade_out(0.5f, 3.5f);
 
     game.loading.start_time = timer.game.time;
 }
@@ -246,6 +270,38 @@ void game_init_loading(void)
 void game_init_menu(void)
 {
     game.state = GameState_Menu;
+
+    game.menu.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("menu"));
+    game.menu.collection.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("collection"), .parent = game.menu.root);
+    game.menu.battle.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("battle"), .parent = game.menu.root);
+    game.menu.settings.root = scene_create_entity(game.scene, CT_Transform, .name = sstr("settings"), .parent = game.menu.root);
+
+    game.menu.battle.arena = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
+        .parent = game.menu.battle.root,
+        .sprite = { .id = SPRITE_ARENA },
+    );
+
+    scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
+        .parent = game.menu.battle.root,
+        .world.pos.x = draw_width(),
+        .world.scale = VEC2_ONE,
+        .sprite = { .id = SPRITE_ARENA },
+    );
+
+    scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("arena"),
+        .parent = game.menu.battle.root,
+        .world.pos.x = -draw_width(),
+        .world.scale = VEC2_ONE,
+        .sprite = { .id = SPRITE_ARENA },
+    );
+
+    game.menu.battle.play_btn = scene_create_entity(game.scene, CT_Transform | CT_Sprite, .name = sstr("play_btn"),
+        .parent = game.anchors[Anchor_mb],
+        .sprite = { .id = SPRITE_ENTER },
+        .local = { .pos.y = sprite_size(SPRITE_ENTER).y, .scale = VEC2_ONE }
+    );
+
+    game_fade_in(0.5f, 0.0f);
 }
 
 f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
@@ -520,7 +576,38 @@ void game_tick_loading(void)
 
 void game_tick_menu(void)
 {
-    game_init_playing();
+    Entity* root = scene_get_entity(game.scene, game.menu.root);
+    Entity* play_btn = scene_get_entity(game.scene, game.menu.battle.play_btn);
+    FingerId f = { 0 };
+    f32 w = draw_width() * 0.5f;
+    if (is_finger_down(&f, .at = play_btn->world.pos, .wh = sprite_size(play_btn->sprite.id)))
+    {
+        finger_consume(f);
+        game_init_playing();
+    }
+    else if (is_finger_down(&game.menu.finger, .wh = vec2_xy(draw_width(), draw_height())))
+    {
+        finger_consume(game.menu.finger);
+        f32 finger_x = finger_pos(game.menu.finger).x;
+        if (game.menu.dragging_start_x == 0.0f)
+        {
+            game.menu.dragging_start_x = root->world.pos.x - finger_x;
+        }
+        else
+        {
+            root->world.pos.x = clamp(finger_x + game.menu.dragging_start_x, -w * 2.0f, w * 2.0f);
+            entity_apply_world(root);
+        }
+    }
+    else
+    {
+        game.menu.dragging_start_x = 0.0f;
+        f32 target = 0.0f;
+        if (root->world.pos.x < -w)     target = w * -2.0f;
+        else if (root->world.pos.x > w) target = w * 2.0f;
+        root->world.pos.x += (target - root->world.pos.x) * (1.0f - expf(-timer.game.dt * 10.0f));
+        entity_apply_world(root);
+    }
 }
 
 void game_tick_playing(void)
@@ -777,8 +864,8 @@ bool game_init(void)
         game.anchors[i] = scene_create_entity(game.scene, CT_Transform, .name = _anchor_names[i]);
     }
 
-    // game_init_loading();
-    game_init_playing();
+    game_init_loading();
+    //game_init_playing();
 
     time_update_game();
 
