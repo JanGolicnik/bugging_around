@@ -91,6 +91,7 @@ void headless_run(HeadlessConfig config)
     config.rng = config.seed;
 
     Scene scene = scene_new(mem.stable);
+    scene_root(&scene)->scene = &scene;
     EntityHandle arena = scene_create_entity(&scene, CT_Transform | CT_Sprite, .name = str("stump"),
         .sprite.id = SPRITE_STUMP
     );
