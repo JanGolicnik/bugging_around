@@ -52,6 +52,7 @@ ENUM(Layer, u16) {
     Layer_TabBar,
     Layer_TabSelected,
     Layer_Ui,
+    Layer_Pause,
     Layer_Fade,
     Layer_Debug,
     Layer_Count

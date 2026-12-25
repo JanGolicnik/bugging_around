@@ -42,6 +42,8 @@ str _setting_names[Setting_Count] = { XSettings };
 struct {
     bool in_background;
     GameState state;
+    GameState next_state;
+    EntityHandle fade;
 
     Scene scene;
 
@@ -107,7 +109,10 @@ struct {
         PlayingState state;
         bool paused;
         EntityHandle pause_btn;
-        EntityHandle paused_text;
+        struct {
+            EntityHandle root;
+            EntityHandle quit_btn;
+        } pause;
         Sim sim;
 
         ScreenRoot root;
@@ -230,6 +235,35 @@ void game_tick_reels(void)
     }
 }
 
+void game_fade_in(EntityHandle parent, f32 len, f32 delay)
+{
+    EntityHandle fade = game_create_entity(CT_Transform | CT_Sprite,
+        .sprite = {.id = SPRITE_PIXEL, .tint = COLOR_BLACK, .layer = Layer_Fade },
+        .parent = parent,
+        .world.scale = vec2_splat(10000.0f)
+    );
+
+    tween_game(fade, sprite.opacity, 0.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
+}
+
+EntityHandle game_fade_out(EntityHandle parent, f32 len, f32 delay)
+{
+    EntityHandle fade = game_create_entity(CT_Transform | CT_Sprite,
+        .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_BLACK, .opacity = 0.01f, .layer = Layer_Fade },
+        .parent = parent,
+        .world.scale = vec2_splat(10000.0f)
+    );
+
+    tween_game(fade, sprite.opacity, 1.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
+    return fade;
+}
+
+void game_transition(GameState state)
+{
+    game.next_state = state;
+    game.fade = game_fade_out(game.scene.root, 0.5f, 0.0f);
+}
+
 void game_playing_tick_ui(void)
 {
     {
@@ -244,7 +278,13 @@ void game_playing_tick_ui(void)
     }
 
     if (game.playing.paused)
+    {
+        Entity* quit_btn = game_entity(game.playing.pause.quit_btn);
+        FingerId f;
+        if (is_finger_pressed(&f, .at = quit_btn->world.pos, .wh = entity_sprite_size(quit_btn)))
+            game_transition(GameState_Menu);
         return;
+    }
 
     switch (game.playing.state)
     {
@@ -264,28 +304,6 @@ void game_playing_tick_ui(void)
             game_tick_reels();
         } break;
     }
-}
-
-void game_fade_in(EntityHandle parent, f32 len, f32 delay)
-{
-    EntityHandle fade = game_create_entity(CT_Transform | CT_Sprite,
-        .sprite = {.id = SPRITE_PIXEL, .tint = COLOR_BLACK, .layer = Layer_Fade },
-        .parent = parent,
-        .world.scale = vec2_splat(10000.0f)
-    );
-
-    tween_game(fade, sprite.opacity, 0.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
-}
-
-void game_fade_out(EntityHandle parent, f32 len, f32 delay)
-{
-    EntityHandle fade = game_create_entity(CT_Transform | CT_Sprite,
-        .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_BLACK, .opacity = 0.01f, .layer = Layer_Fade },
-        .parent = parent,
-        .world.scale = vec2_splat(10000.0f)
-    );
-
-    tween_game(fade, sprite.opacity, 1.0f, len, EASE_OUT, Tween_Delete, .delay = delay);
 }
 
 void game_init_loading(void)
@@ -309,7 +327,6 @@ void game_init_loading(void)
     tween_game(game.loading.logo, world.scale, ((vec2s){{ 1.1f, 1.1f }}), 1.0f, EASE_OUT_ELASTIC, Tween_Bounce | Tween_World, .repeat = -1);
 
     game_fade_in(game.loading.root.mm, 1.0f, 1.0f);
-    game_fade_out(game.loading.root.mm, 0.5f, 3.5f);
 
     game.loading.start_time = timer.game.time;
 }
@@ -438,8 +455,6 @@ void game_init_menu(void)
         .sprite = { .id = SPRITE_PIXEL, .tint = RGB(1.0f, 0.80f, 0.51f) },
         .local.scale = vec2_splat(10000.0f)
     );
-
-    game_fade_in(game.menu.root.mm, 0.5f, 0.0f);
 }
 
 f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
@@ -663,13 +678,28 @@ void game_init_playing(void)
         .local.scale = VEC2_ONE
     );
 
-    game.playing.paused_text = game_create_entity(CT_Transform | CT_Text | CT_Hidden, .name = str("paused_text"),
-        .parent = game.playing.root.mm,
-        .text.size = FONT_SIZE * 4.0f,
-        .text.align = TextAlign_Center,
-        .text.layer = Layer_Ui
+    game.playing.pause.root = game_create_entity(CT_Transform | CT_Hidden, .name = str("pause"), .parent = game.playing.root.mm);
+    game_create_entity(CT_Transform | CT_Text, .name = str("pause_title"),
+        .parent = game.playing.pause.root,
+        .local.pos.y = 130.0f,
+        .text = { .s = str("Paused"), .size = FONT_SIZE * 2.5f, .align = TextAlign_Center, .tint = RGB(0.23f, 0.28f, 0.34f), .layer = Layer_Pause }
     );
-    entity_set_text_sso(game_entity(game.playing.paused_text), str("Paused"));
+    game_create_entity(CT_Transform | CT_Text, .name = str("quit_text"),
+        .parent = game.playing.pause.root,
+        .local.pos.y = -130.0f,
+        .text = { .s = str("Quit"), .size = FONT_SIZE * 1.5f, .align = TextAlign_Center, .layer = Layer_Pause }
+    );
+    game.playing.pause.quit_btn = game_create_entity(CT_Transform | CT_Sprite, .name = str("quit_btn"),
+        .parent = game.playing.pause.root,
+        .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_RED, .layer = Layer_Pause },
+        .local.pos.y = -130.0f
+    );
+    entity_set_size(game_entity(game.playing.pause.quit_btn), vec2_xy(500.0f, 180.0f));
+    EntityHandle pause_bg = game_create_entity(CT_Transform | CT_Sprite, .name = str("pause_bg"),
+        .parent = game.playing.pause.root,
+        .sprite = { .id = SPRITE_PIXEL, .tint = RGB(0.93f, 0.93f, 0.93f), .layer = Layer_Pause }
+    );
+    entity_set_size(game_entity(pause_bg), vec2_xy(800.0f, 600.0f));
 
     {
         game.playing.arena.root = game_create_entity(CT_Transform | CT_Sprite, .name = str("stump"),
@@ -760,13 +790,13 @@ void game_init_playing(void)
         .parent = game.playing.root.mm,
         .text.size = FONT_SIZE * 4.0f,
         .text.align = TextAlign_Center,
-        .text.layer = Layer_Debug
+        .text.layer = Layer_Ui
     );
 
     game_playing_set_state(game.save.run.picking ? PlayingState_Picking : PlayingState_Starting);
 }
 
-void game_set_state(GameState state)
+void game_init_state(GameState state)
 {
     switch (game.state) {
         case GameState_Loading:
@@ -796,9 +826,9 @@ void game_set_state(GameState state)
 
 void game_tick_loading(void)
 {
-    if (is_any_finger_down() || timer.game.time - game.loading.start_time > 4.0f)
+    if (is_any_finger_down() || timer.game.time - game.loading.start_time > 3.5f)
     {
-        game_set_state(game.save.run.active ? GameState_Playing : GameState_Menu);
+        game_transition(game.save.run.active ? GameState_Playing : GameState_Menu);
     }
 }
 
@@ -883,7 +913,7 @@ void game_tick_menu(void)
         game.save.run.rng = game.save.seed + game.save.n_runs++;
         game.save.run.player = (Loadout) { .bug = game.save.bug, .weapons = { WeaponType_Cannon1 } };
 
-        game_set_state(GameState_Playing);
+        game_transition(GameState_Playing);
     }
     else if (is_finger_down(&game.menu.finger, .wh = vec2_xy(draw_width(), draw_height())))
     {
@@ -913,12 +943,12 @@ void game_tick_playing(void)
 {
     game_playing_tick_ui();
 
-    Entity* paused_text = game_entity(game.playing.paused_text);
+    Entity* pause = game_entity(game.playing.pause.root);
     if (game.playing.paused) {
-        entity_disable(paused_text, CT_Hidden);
+        entity_disable(pause, CT_Hidden);
         return;
     }
-    entity_enable(paused_text, CT_Hidden);
+    entity_enable(pause, CT_Hidden);
 
     tweens_update(&tweens.game, &game.scene, timer.game.dt);
 
@@ -1011,7 +1041,7 @@ void game_tick_playing(void)
                     game.save.run.battle_index++;
 
                     if (game.save.run.n_wins >= 10 || game.save.run.battle_index >= 15) {
-                        game_set_state(GameState_Menu);
+                        game_transition(GameState_Menu);
                         break;
                     }
 
@@ -1027,6 +1057,18 @@ void game_tick_playing(void)
 void game_tick(void)
 {
     game_apply_settings();
+
+    if (game.next_state)
+    {
+        tweens_update(&tweens.game, &game.scene, timer.game.dt);
+        if (!game_entity(game.fade))
+        {
+            game_init_state(game.next_state);
+            game.next_state = GameState_None;
+            game_fade_in(game.scene.root, 0.5f, 0.0f);
+        }
+        return;
+    }
 
     switch(game.state)
     {
@@ -1236,7 +1278,7 @@ bool game_init(void)
     SDL_free(dir);
     fopen(game.save.path.start, "r") ? game_load() : game_init_save();
 
-    game_set_state(GameState_Loading);
+    game_init_state(GameState_Loading);
 
     time_update_game();
 
