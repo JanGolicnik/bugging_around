@@ -1,35 +1,5 @@
 <svg width="847" height="552" viewBox="0 0 847 552" fill="none" xmlns="http://www.w3.org/2000/svg">
 <g id="centipede">
-<g id="tail">
-<g id="thing">
-<path id="_spine_tail$" d="M293 276.716L275 281.046V272.386L293 276.716Z" fill="#D9D9D9"/>
-</g>
-</g>
-<g id="medium">
-<g id="thing_2">
-<path id="_spine_medium$" d="M367 276.716L349 281.046V272.386L367 276.716Z" fill="#D9D9D9"/>
-</g>
-</g>
-<g id="big">
-<g id="thing_3">
-<path id="_spine_big$" d="M483 275.716L465 280.046V271.386L483 275.716Z" fill="#D9D9D9"/>
-</g>
-</g>
-<g id="big_2">
-<g id="thing_4">
-<path id="_spine_big$_2" d="M587 275.716L569 280.046V271.386L587 275.716Z" fill="#D9D9D9"/>
-</g>
-</g>
-<g id="big_3">
-<g id="thing_5">
-<path id="_spine_big$_3" d="M686 275.716L668 280.046V271.386L686 275.716Z" fill="#D9D9D9"/>
-</g>
-</g>
-<g id="small">
-<g id="thing_6">
-<path id="_spine_small$" d="M724 276.716L706 281.046V272.386L724 276.716Z" fill="#D9D9D9"/>
-</g>
-</g>
 <g id="head">
 <g id="Rectangle 1" filter="url(#filter0_d_47_8169)">
 <path d="M779.081 237.901C788.687 243.258 789.755 308.572 779.081 312.909C768.407 317.247 723.492 334.546 713.352 327.29C703.212 320.034 697.875 233.303 713.352 225.701C728.829 218.1 769.475 232.543 779.081 237.901Z" fill="#762E07" stroke-width="21" stroke="#4B0000"/>
@@ -41,6 +11,36 @@
 </g>
 <g id="asd">
 <circle id="_follow" cx="704" cy="275.716" r="4" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="small">
+<g id="thing">
+<path id="_spine_small$" d="M724 276.716L706 281.046V272.386L724 276.716Z" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="big">
+<g id="thing_2">
+<path id="_spine_big$" d="M686 275.716L668 280.046V271.386L686 275.716Z" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="big_2">
+<g id="thing_3">
+<path id="_spine_big$_2" d="M587 262.716L569 267.046V258.386L587 262.716Z" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="big_3">
+<g id="thing_4">
+<path id="_spine_big$_3" d="M483 262.716L465 267.046V258.386L483 262.716Z" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="medium">
+<g id="thing_5">
+<path id="_spine_medium$" d="M367 276.716L349 281.046V272.386L367 276.716Z" fill="#D9D9D9"/>
+</g>
+</g>
+<g id="tail">
+<g id="thing_6">
+<path id="_spine_tail$" d="M293 276.716L275 281.046V272.386L293 276.716Z" fill="#D9D9D9"/>
 </g>
 </g>
 <g id="collision">

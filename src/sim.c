@@ -251,12 +251,11 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
             default: continue;
         }
 
-        EntityHandle segment = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
+        EntityHandle segment = bug.segments[bug.n_segments++] = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Link | CT_Collision, .name = str("body"),
             .parent = sim->root, .owner = bug.entity,
             .sprite = { .id = sprite, .layer = Layer_BugsBodies },
             .collision = collision_from_sprite(sprite, CollisionGroup_Bug),
         );
-        bug.segments[bug.n_segments++] = segment;
         sim_spawn_legs(sim, &bug, segment, sprite);
     }
 

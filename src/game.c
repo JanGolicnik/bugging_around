@@ -3,7 +3,8 @@
 
 ENUM(GameState, u8)
 {
-    GameState_Loading = 0,
+    GameState_None = 0,
+    GameState_Loading,
     GameState_Menu,
     GameState_Playing,
 };
@@ -46,8 +47,25 @@ struct {
 
     mrw_rng rng; // za mau use
 
-    BugType bug;
-    bool settings[Setting_Count];
+    struct {
+        str path;
+        mrw_rng seed;
+        u32 n_runs;
+        u32 n_wins;
+        BugType bug;
+        bool settings[Setting_Count];
+        bool unlocked_bugs[BugType_Count];
+        bool seen_upgrades[MAX_UPGRADES];
+        bool seen_weapons[WeaponType_Count];
+        struct {
+            bool active;
+            bool picking;
+            u32 battle_index;
+            u32 n_wins;
+            mrw_rng rng;
+            Loadout player;
+        } run;
+    } save;
 
     struct {
         ScreenRoot root;
@@ -90,13 +108,7 @@ struct {
         bool paused;
         EntityHandle pause_btn;
         EntityHandle paused_text;
-        struct {
-            mrw_rng run; // first_start_time + run index, more bit stable cez saving
-            mrw_rng battle; // kopiran iz run
-        } rng;
         Sim sim;
-
-        u32 battle_index;
 
         ScreenRoot root;
         EntityHandle sim_root;
@@ -127,7 +139,6 @@ struct {
         } upgrades;
 
         f32 start_timer;
-        Loadout player;
         Loadout enemy;
 
         struct
@@ -279,8 +290,6 @@ void game_fade_out(EntityHandle parent, f32 len, f32 delay)
 
 void game_init_loading(void)
 {
-    game.state = GameState_Loading;
-
     game.loading.root = game_create_screen_root(str("loading"), game.scene.root, VEC2_ZERO);
 
     game.loading.logo = game_create_entity(CT_Transform | CT_Sprite,
@@ -318,8 +327,8 @@ void game_init_menu_collection(void)
         );
         game_create_entity(CT_Transform | CT_Sprite, .name = str("bug"),
             .parent = card,
-            .sprite = { .id = bugs[i].body, .layer = Layer_Background2 },
-            .local.rot = GLM_PI_2f
+            .sprite = { .id = game.save.unlocked_bugs[i] ? bugs[i].body : SPRITE_HIDDEN_BUG, .layer = Layer_Background2 },
+            .local.rot = game.save.unlocked_bugs[i] ? GLM_PI_2f : 0.0f
         );
 
         EntityHandle hidden_card = game_create_entity(CT_Transform | CT_Sprite, .name = str("hidden_card"),
@@ -402,8 +411,6 @@ void game_init_menu_tabs(void)
 
 void game_init_menu(void)
 {
-    game.state = GameState_Menu;
-
     game.menu.root = game_create_screen_root(str("menu"), game.scene.root, VEC2_ZERO);
     game.menu.pages = game_create_entity(CT_Transform, .name = str("pages"), .parent = game.menu.root.mm);
     game.menu.collection.root = game_create_screen_root(str("collection"), game.menu.pages, vec2_x(-1.0f));
@@ -463,7 +470,7 @@ i32 game_loadout_free_weapon_slot(Loadout* l)
 
 Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
 {
-    Loadout l = { .bug = BugType_Ladybug };//(BugType)mrw_random_u32_to(rng, (u32)BugType_Count) };
+    Loadout l = { .bug = (BugType)mrw_random_u32_to(rng, (u32)BugType_Count) };
 
     u32 picks = battle_i + 1;
     u32 weapon_picks = picks / 3;
@@ -472,23 +479,16 @@ Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
     for (u32 i = 0; i < n_weapons; i++)
         l.weapons[i] = (WeaponType)(WeaponType_None + 1 + mrw_random_u32_to(rng, WeaponType_Count - 1));
 
-    u32 n_upgrades = picks - weapon_picks;
+    u32 n_upgrades = picks - n_weapons;
     for (u32 i = 0; i < n_upgrades; i++)
         l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), l.upgrades, l.n_upgrades, rng);
 
     return l;
 }
 
-void game_picking_pick_upgrades(void)
+void game_picking_pick_upgrades(mrw_rng* rng)
 {
-    game.playing.upgrades.weapons = (game.playing.battle_index % 3 == 2) && (game_loadout_free_weapon_slot(&game.playing.player) >= 0);
-    game.playing.enemy = game_loadout_for_battle(&game.playing.rng.run, game.playing.battle_index);
-
-    for (u32 i = 0; i < game.playing.enemy.n_upgrades; i++)
-    {
-        Entity* e = game_entity(game.playing.arena.enemy_items[i]);
-        e->sprite.id = SPRITE_ITEM1;
-    }
+    game.playing.upgrades.weapons = (game.save.run.battle_index % 3 == 2) && (game_loadout_free_weapon_slot(&game.save.run.player) >= 0);
 
     if (game.playing.upgrades.weapons)
     {
@@ -500,8 +500,9 @@ void game_picking_pick_upgrades(void)
             entity_apply_local(box);
 
             Entity* item = game_entity(game.playing.upgrades.o[i].item);
-            WeaponType id = stats_pick_weapon((WeaponTypeSlice)slice_to(prev, i), &game.playing.rng.run);
+            WeaponType id = stats_pick_weapon((WeaponTypeSlice)slice_to(prev, i), rng);
             prev[i] = game.playing.upgrades.o[i].weapon = id;
+            game.save.seen_weapons[id] = true;
             item->sprite.id = weapons[id].sprite;
         }
 
@@ -517,31 +518,103 @@ void game_picking_pick_upgrades(void)
             entity_apply_local(box);
 
             Entity* item = game_entity(game.playing.upgrades.o[i].item);
-            game.playing.upgrades.o[i].id =stats_pick_upgrade(stats_pick_rarity(&game.playing.rng.run), game.playing.player.upgrades, game.playing.player.n_upgrades, &game.playing.rng.run);
+            game.playing.upgrades.o[i].id = stats_pick_upgrade(stats_pick_rarity(rng), game.save.run.player.upgrades, game.save.run.player.n_upgrades, rng);
+            game.save.seen_upgrades[game.playing.upgrades.o[i].id] = true;
             item->sprite.id = SPRITE_ITEM1;
         }
     }
 }
 
+void game_playing_show_items(void)
+{
+    for (u32 i = 0; i < game.save.run.player.n_upgrades; i++)
+    {
+        game_entity(game.playing.arena.player_items[i])->sprite.id = SPRITE_ITEM1;
+    }
+
+    for (u32 i = 0; i < game.playing.enemy.n_upgrades; i++)
+    {
+        game_entity(game.playing.arena.enemy_items[i])->sprite.id = SPRITE_ITEM1;
+    }
+}
+
+void game_save_bool_array(FILE* f, cstr key, bool* flags, str* names, u32 count)
+{
+    printfb(f, "\"{}\": [", key);
+    bool any = false;
+    for (u32 i = 0; i < count; i++)
+    {
+        if (!flags[i]) continue;
+        if (any) printfb(f, ", ");
+        printfb(f, "\"{}\"", names[i]);
+        any = true;
+    }
+    printfb(f, "],\n");
+}
+
+void game_save_loadout(FILE* f, Loadout* l)
+{
+    printfb(f, "%{\"bug\": \"{}\", \"upgrades\": [", _bug_type_names[l->bug]);
+    for (u32 i = 0; i < l->n_upgrades; i++)
+    {
+        if (i) printfb(f, ", ");
+        printfb(f, "\"{}\"", _upgrade_names[l->upgrades[i]]);
+    }
+    printfb(f, "], \"weapons\": [");
+    for (u32 i = 0; i < MAX_WEAPONS && l->weapons[i] != WeaponType_None; i++)
+    {
+        if (i) printfb(f, ", ");
+        printfb(f, "\"{}\"", _weapon_type_names[l->weapons[i]]);
+    }
+    printfb(f, "]}");
+}
+
+void game_save(void)
+{
+    mrw_debug("SAVING");
+    FILE* f = fopen(game.save.path.start, "wb");
+
+    printfb(f, "%{\n\"seed\": {},\n\"n_runs\": {},\n\"n_wins\": {},\n", (i32)game.save.seed, game.save.n_runs, game.save.n_wins);
+    printfb(f, "\"bug\": \"{}\",\n", _bug_type_names[game.save.bug]);
+    game_save_bool_array(f, "settings", game.save.settings, _setting_names, Setting_Count);
+    game_save_bool_array(f, "unlocked_bugs", game.save.unlocked_bugs, _bug_type_names, BugType_Count);
+    game_save_bool_array(f, "seen_upgrades", game.save.seen_upgrades, _upgrade_names, n_upgrades);
+    game_save_bool_array(f, "seen_weapons", game.save.seen_weapons, _weapon_type_names, WeaponType_Count);
+
+    printfb(f, "\"run\": %{\n\"active\": {},\n\"picking\": {},\n", (i32)game.save.run.active, (i32)game.save.run.picking);
+    printfb(f, "\"battle_index\": {},\n\"rng\": {},\n\"player\": ", game.save.run.battle_index, (i32)game.save.run.rng);
+    game_save_loadout(f, &game.save.run.player);
+    printfb(f, "\n}\n}\n");
+
+    fclose(f);
+}
+
 void game_playing_set_state(PlayingState state)
 {
     game.playing.state = state;
+
+    mrw_rng rng = game.save.run.rng;
+    game.playing.enemy = game_loadout_for_battle(&rng, game.save.run.battle_index);
+
     switch (state)
     {
         case PlayingState_Starting: {
+            game.save.run.picking = false;
+
+            game_playing_show_items();
+
             if (game.playing.sim_root.valid) scene_delete_entity(&game.scene, game.playing.sim_root);
             game.playing.sim_root = game_create_entity(CT_Transform, .parent = game.playing.root.mm, .name = str("sim"));
 
-            game.playing.rng.battle = game.playing.rng.run;
-            f32 mul = game_find_sim_mul(&game.scene, 20.0f, game.playing.player, game.playing.enemy, game.playing.arena.root, game.playing.rng.battle);
+            f32 mul = game_find_sim_mul(&game.scene, 20.0f, game.save.run.player, game.playing.enemy, game.playing.arena.root, rng);
 
             game.playing.sim = sim_create(
                 &game.scene,
                 game.playing.sim_root,
-                game.playing.player,
+                game.save.run.player,
                 game.playing.enemy,
                 game.playing.arena.root,
-                game.playing.rng.battle,
+                rng,
                 &game.rng,
                 mul
             );
@@ -555,13 +628,14 @@ void game_playing_set_state(PlayingState state)
             tween_game(game.playing.countdown, text.size, FONT_SIZE, 1.0f, EASE_IN, Tween_World, .repeat = 3);
         } break;
         case PlayingState_Picking: {
+            game.save.run.picking = true;
+
             entity_enable(game_entity(game.playing.dpad.root), CT_Hidden);
             entity_disable(game_entity(game.playing.upgrades.root), CT_Hidden);
 
-            game_picking_pick_upgrades();
+            game_picking_pick_upgrades(&rng);
+            game_playing_show_items();
             // show enemy somewher
-
-            game.playing.battle_index += 1;
 
             Entity* root = game_entity(game.playing.upgrades.root);
             root->local.pos.y = 0;
@@ -573,12 +647,13 @@ void game_playing_set_state(PlayingState state)
             entity_disable(game_entity(game.playing.sim_timer), CT_Hidden);
         } break;
     }
+
+    game_save();
 }
 
 void game_init_playing(void)
 {
-    game.state = GameState_Playing;
-
+    game.save.run.active = true;
     game.playing.root = game_create_screen_root(str("playing"), game.scene.root, VEC2_ZERO);
 
     game.playing.pause_btn = game_create_entity(CT_Transform | CT_Sprite, .name = str("pause_btn"),
@@ -688,20 +763,42 @@ void game_init_playing(void)
         .text.layer = Layer_Debug
     );
 
-    game.playing.player = (Loadout) { .bug = game.bug, .weapons = { WeaponType_Cannon1 } };
+    game_playing_set_state(game.save.run.picking ? PlayingState_Picking : PlayingState_Starting);
+}
 
-    game.playing.battle_index = 0;
+void game_set_state(GameState state)
+{
+    switch (game.state) {
+        case GameState_Loading:
+            scene_delete_entity(&game.scene, game.loading.root.mm);
+            buf_set(&game.loading, 0, sizeof(game.loading));
+            break;
+        case GameState_Menu:
+            scene_delete_entity(&game.scene, game.menu.root.mm);
+            buf_set(&game.menu, 0, sizeof(game.menu));
+            break;
+        case GameState_Playing:
+            game.save.run.active = false;
+            scene_delete_entity(&game.scene, game.playing.root.mm);
+            buf_set(&game.playing, 0, sizeof(game.playing));
+            break;
+    }
 
-    game_playing_set_state(PlayingState_Picking);
+    game.state = state;
+
+    switch (state)
+    {
+        case GameState_Loading: game_init_loading(); break;
+        case GameState_Menu:    game_init_menu();    break;
+        case GameState_Playing: game_init_playing(); break;
+    }
 }
 
 void game_tick_loading(void)
 {
     if (is_any_finger_down() || timer.game.time - game.loading.start_time > 4.0f)
     {
-        scene_delete_entity(&game.scene, game.loading.root.mm);
-        buf_set(&game.loading, 0, sizeof(game.loading));
-        game_init_menu();
+        game_set_state(game.save.run.active ? GameState_Playing : GameState_Menu);
     }
 }
 
@@ -711,13 +808,20 @@ void game_tick_menu_collection(void)
     {
         Entity* card = game_entity(game.menu.collection.cards[i]);
         FingerId f;
-        if (is_finger_pressed(&f, .at = card->world.pos, .wh = sprite_size(SPRITE_BUG_BORDER)))
+        if (game.save.unlocked_bugs[i] && is_finger_pressed(&f, .at = card->world.pos, .wh = sprite_size(SPRITE_BUG_BORDER)))
         {
             finger_consume(f);
-            game.bug = i;
+            game.save.bug = i;
         }
-        card->sprite.id = game.bug == i ? SPRITE_BUG_BORDER_ACTIVE : SPRITE_BUG_BORDER;
+        card->sprite.id = game.save.bug == i ? SPRITE_BUG_BORDER_ACTIVE : SPRITE_BUG_BORDER;
     }
+}
+
+void game_apply_settings(void)
+{
+    audio_layer_set_volume(AudioLayer_Music, game.save.settings[Setting_music] ? 1.0f : 0.0f);
+    audio_layer_set_volume(AudioLayer_Sfx, game.save.settings[Setting_sfx] ? 1.0f : 0.0f);
+    audio_layer_set_volume(AudioLayer_Ui, game.save.settings[Setting_sfx] ? 1.0f : 0.0f);
 }
 
 void game_tick_menu_settings(void)
@@ -732,12 +836,9 @@ void game_tick_menu_settings(void)
         if (is_finger_pressed(&f, .at = toggle->world.pos, .wh = entity_sprite_size(toggle)))
         {
             finger_consume(f);
-            game.settings[i] = !game.settings[i];
-            audio_layer_set_volume(AudioLayer_Music, game.settings[Setting_music]);
-            audio_layer_set_volume(AudioLayer_Sfx, game.settings[Setting_sfx]);
-            audio_layer_set_volume(AudioLayer_Ui, game.settings[Setting_sfx]);
+            game.save.settings[i] = !game.save.settings[i];
         }
-        toggle->sprite.id = game.settings[i] ? SPRITE_SETTINGS_ON : SPRITE_SETTINGS_OFF;
+        toggle->sprite.id = game.save.settings[i] ? SPRITE_SETTINGS_ON : SPRITE_SETTINGS_OFF;
     }
 }
 
@@ -776,9 +877,13 @@ void game_tick_menu(void)
     if (is_finger_down(&f, .at = play_btn->world.pos, .wh = sprite_size(play_btn->sprite.id)))
     {
         finger_consume(f);
-        scene_delete_entity(&game.scene, game.menu.root.mm);
-        buf_set(&game.menu, 0, sizeof(game.menu));
-        game_init_playing();
+
+        buf_set(&game.save.run, 0, sizeof(game.save.run));
+        game.save.run.picking = true;
+        game.save.run.rng = game.save.seed + game.save.n_runs++;
+        game.save.run.player = (Loadout) { .bug = game.save.bug, .weapons = { WeaponType_Cannon1 } };
+
+        game_set_state(GameState_Playing);
     }
     else if (is_finger_down(&game.menu.finger, .wh = vec2_xy(draw_width(), draw_height())))
     {
@@ -855,20 +960,14 @@ void game_tick_playing(void)
                     continue;
 
                 if (game.playing.upgrades.weapons)
-                    game.playing.player.weapons[game_loadout_free_weapon_slot(&game.playing.player)] = game.playing.upgrades.o[i].weapon;
+                    game.save.run.player.weapons[game_loadout_free_weapon_slot(&game.save.run.player)] = game.playing.upgrades.o[i].weapon;
                 else
-                    game.playing.player.upgrades[game.playing.player.n_upgrades++] = game.playing.upgrades.o[i].id;
+                    game.save.run.player.upgrades[game.save.run.player.n_upgrades++] = game.playing.upgrades.o[i].id;
 
                 Entity* root = game_entity(game.playing.upgrades.root);
                 entity_enable(root, CT_Hidden);
                 game_playing_set_state(PlayingState_Starting);
                 break;
-            }
-
-            for (u32 i = 0; i < game.playing.player.n_upgrades; i++)
-            {
-                Entity* e = game_entity(game.playing.arena.player_items[i]);
-                e->sprite.id = SPRITE_ITEM1;
             }
         } break;
 
@@ -886,7 +985,7 @@ void game_tick_playing(void)
                     Entity* timer = game_entity(game.playing.sim_timer);
                     timer->text.s = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
 
-                    for (u32 j = 0; j < game.playing.player.n_upgrades; j++)
+                    for (u32 j = 0; j < game.save.run.player.n_upgrades; j++)
                     {
                         if (game.playing.sim.player.upgrades[j].last_tick != game.playing.sim.ticks) continue;
                         EntityHandle h = game.playing.arena.player_items[j];
@@ -908,6 +1007,15 @@ void game_tick_playing(void)
                 if (res != SimTickResult_None)
                 {
                     entity_enable(game_entity(game.playing.sim_timer), CT_Hidden);
+                    if (res == SimTickResult_Win) game.save.run.n_wins++;
+                    game.save.run.battle_index++;
+
+                    if (game.save.run.n_wins >= 10 || game.save.run.battle_index >= 15) {
+                        game_set_state(GameState_Menu);
+                        break;
+                    }
+
+                    game.save.run.rng = pcg_hash(&game.save.run.rng);
                     game_playing_set_state(PlayingState_Picking);
                     break;
                 }
@@ -918,6 +1026,8 @@ void game_tick_playing(void)
 
 void game_tick(void)
 {
+    game_apply_settings();
+
     switch(game.state)
     {
         case GameState_Loading:
@@ -956,9 +1066,61 @@ void game_update(void)
     time_update_game();
 }
 
+void game_load_bool_array(JsonObject json, bool* flags, str* names, u32 count)
+{
+    for (JsonObject c = json_first(json); c.val.type; c = json_next(c))
+    {
+        u32 i = _name_index(c.val.string, names, count);
+        if (i < count) flags[i] = true;
+    }
+}
+
+Loadout game_load_loadout(JsonObject json)
+{
+    Loadout l = { .bug = _name_index(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count) };
+
+    for (JsonObject c = json_first(json_find(json, str("upgrades"))); c.val.type; c = json_next(c))
+    {
+        u32 i = _name_index(c.val.string, _upgrade_names, n_upgrades);
+        if (i < n_upgrades) l.upgrades[l.n_upgrades++] = i;
+    }
+
+    u32 n_weapons = 0;
+    for (JsonObject c = json_first(json_find(json, str("weapons"))); c.val.type; c = json_next(c))
+    {
+        u32 i = _name_index(c.val.string, _weapon_type_names, WeaponType_Count);
+        if (i < WeaponType_Count) l.weapons[n_weapons++] = i;
+    }
+
+    return l;
+}
+
+void game_load(void)
+{
+    mrw_debug("LOADING");
+    u8Slice file = read_file(game.save.path.start, mem.frame);
+    JsonObject json = json_parse((str)slice((char*)file.start, (char*)file.end));
+
+    game.save.seed = json_find(json, str("seed")).val.integer;
+    game.save.n_runs = json_find(json, str("n_runs")).val.integer;
+    game.save.n_wins = json_find(json, str("n_wins")).val.integer;
+    game.save.bug = _name_index(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count);
+    game_load_bool_array(json_find(json, str("settings")), game.save.settings, _setting_names, Setting_Count);
+    game_load_bool_array(json_find(json, str("unlocked_bugs")), game.save.unlocked_bugs, _bug_type_names, BugType_Count);
+    game_load_bool_array(json_find(json, str("seen_upgrades")), game.save.seen_upgrades, _upgrade_names, n_upgrades);
+    game_load_bool_array(json_find(json, str("seen_weapons")), game.save.seen_weapons, _weapon_type_names, WeaponType_Count);
+
+    JsonObject run = json_find(json, str("run"));
+    game.save.run.active = json_find(run, str("active")).val.integer;
+    game.save.run.picking = json_find(run, str("picking")).val.integer;
+    game.save.run.battle_index = json_find(run, str("battle_index")).val.integer;
+    game.save.run.rng = json_find(run, str("rng")).val.integer;
+    game.save.run.player = game_load_loadout(json_find(run, str("player")));
+}
+
 void game_destroy(void)
 {
-    return;
+    game_save();
 }
 
 static vec2s window_to_draw(f32 x, f32 y)
@@ -973,6 +1135,7 @@ SDL_AppResult game_on_event(SDL_Event* e)
         case SDL_EVENT_QUIT: return SDL_APP_SUCCESS;
         case SDL_EVENT_WILL_ENTER_BACKGROUND: {
             game.in_background = true;
+            game_save();
             if (draw.surface.h.valid)
                 reni_release_surface(draw.reni, draw.surface);
             draw.surface = (ReniSurface){ 0 };
@@ -1051,16 +1214,29 @@ SDL_AppResult game_on_event(SDL_Event* e)
     return SDL_APP_CONTINUE;
 }
 
+void game_init_save(void)
+{
+    SDL_Time now;
+    SDL_GetCurrentTime(&now);
+    game.save.seed = (mrw_rng)now;
+
+    game.save.settings[Setting_music] = true;
+    game.save.settings[Setting_sfx] = true;
+
+    array_for_each_i(game.save.unlocked_bugs, i) game.save.unlocked_bugs[i] = true;
+}
+
 bool game_init(void)
 {
     game.scene = scene_new(mem.stable);
     scene_root(&game.scene)->scene = &game.scene;
 
-    game.settings[Setting_music] = true;
-    game.settings[Setting_sfx] = true;
+    char* dir = SDL_GetPrefPath(nullptr, "buggin");
+    game.save.path = mrw_format(mem.frame, "{}save.json\0", dir);
+    SDL_free(dir);
+    fopen(game.save.path.start, "r") ? game_load() : game_init_save();
 
-    game_init_loading();
-    //game_init_playing();
+    game_set_state(GameState_Loading);
 
     time_update_game();
 

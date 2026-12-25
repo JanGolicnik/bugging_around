@@ -112,6 +112,7 @@ STRUCT(UpgradeInfo)
 
 typedef u32 UpgradeInfoId;
 UpgradeInfo upgrades[MAX_UPGRADES] = { 0 };
+str _upgrade_names[MAX_UPGRADES] = { 0 };
 u32 n_upgrades = 0;
 
 #define XBugTypes X(Stinkbug) X(Ladybug) X(Centipede)
@@ -255,7 +256,7 @@ void upgrades_load(Allocator* a)
         {
             switch (_name_index(c.label, _upgrade_key_names, _UpgradeKey_Count))
             {
-                case _UpgradeKey_name:        info->name = c.val.string; break;
+                case _UpgradeKey_name:        info->name = _upgrade_names[n_upgrades - 1] = c.val.string; break;
                 case _UpgradeKey_description: info->description = c.val.string; break;
                 // case _UpgradeKey_sprite:      info->sprite = (SpriteId)_name_index(c.val.string, _sprite_names, SPRITE_COUNT);; break;
                 case _UpgradeKey_rarity:      info->rarity = (UpgradeRarity)_name_index(c.val.string, _upgrade_rarity_names, UpgradeRarity_Count); break;
