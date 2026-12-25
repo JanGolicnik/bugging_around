@@ -479,7 +479,7 @@ Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
     for (u32 i = 0; i < n_weapons; i++)
         l.weapons[i] = (WeaponType)(WeaponType_None + 1 + mrw_random_u32_to(rng, WeaponType_Count - 1));
 
-    u32 n_upgrades = picks - n_weapons;
+    u32 n_upgrades = picks - (n_weapons - 1);
     for (u32 i = 0; i < n_upgrades; i++)
         l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), l.upgrades, l.n_upgrades, rng);
 

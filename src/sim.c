@@ -185,39 +185,43 @@ void sim_spawn_legs(Sim* sim, Bug* bug, EntityHandle parent, SpriteId parent_spr
 
 void sim_spawn_weapons(Sim* sim, Bug* bug)
 {
-    SpriteInfo* body = &sprites[bugs[bug->loadout.bug].body];
     u32 slot = 0;
-    for (u32 i = 0; i < body->n_tags && slot < MAX_WEAPONS; i++)
+    for (u32 s = 0; s <= bug->n_segments; s++)
     {
-        SpriteTagInfo* mount = &sprite_tags[body->tags_i + i];
-        if (mount->tag != SpriteTag_turret) continue;
-
-        BugWeapon* w = &bug->weapons[slot];
-        WeaponType type = bug->loadout.weapons[slot++];
-        if (type == WeaponType_None || type >= WeaponType_Count) continue;
-
-        WeaponInfo* info = &weapons[type];
-        w->entity = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("turret"),
-            .parent = bug->body,
-            .local.pos = mount->pos,
-            .local.rot = mount->rot,
-            .local.scale = vec2_splat(bugs[bug->loadout.bug].weapon_scale),
-            .sprite.id = info->sprite,
-            .sprite.layer = Layer_Turrets,
-        );
-
-        SpriteInfo* turret = &sprites[info->sprite];
-        for (u32 j = 0; j < turret->n_tags && w->n_barrels < MAX_BARRELS; j++)
+        EntityHandle parent = s == 0 ? bug->body : bug->segments[bug->n_segments - s];
+        SpriteInfo* parent_info = &sprites[scene_get_entity(sim->scene, parent)->sprite.id];
+        for (u32 i = 0; i < parent_info->n_tags && slot < MAX_WEAPONS; i++)
         {
-            SpriteTagInfo* t = &sprite_tags[turret->tags_i + j];
-            if (t->tag != SpriteTag_barrel) continue;
-            w->barrels[w->n_barrels++] = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Barrel, .name = str("barrel"),
-                .parent = w->entity,
-                .local.pos = t->pos,
-                .local.rot = t->rot,
-                .sprite.id = info->barrel,
-                .sprite.layer = Layer_Barrels,
+            SpriteTagInfo* mount = &sprite_tags[parent_info->tags_i + i];
+            if (mount->tag != SpriteTag_turret) continue;
+
+            BugWeapon* w = &bug->weapons[slot];
+            WeaponType type = bug->loadout.weapons[slot++];
+            if (type == WeaponType_None || type >= WeaponType_Count) continue;
+
+            WeaponInfo* info = &weapons[type];
+            w->entity = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("turret"),
+                .parent = parent,
+                .local.pos = mount->pos,
+                .local.rot = mount->rot,
+                .local.scale = vec2_splat(bugs[bug->loadout.bug].weapon_scale),
+                .sprite.id = info->sprite,
+                .sprite.layer = Layer_Turrets,
             );
+
+            SpriteInfo* turret = &sprites[info->sprite];
+            for (u32 j = 0; j < turret->n_tags && w->n_barrels < MAX_BARRELS; j++)
+            {
+                SpriteTagInfo* t = &sprite_tags[turret->tags_i + j];
+                if (t->tag != SpriteTag_barrel) continue;
+                w->barrels[w->n_barrels++] = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Barrel, .name = str("barrel"),
+                    .parent = w->entity,
+                    .local.pos = t->pos,
+                    .local.rot = t->rot,
+                    .sprite.id = info->barrel,
+                    .sprite.layer = Layer_Barrels,
+                );
+            }
         }
     }
 }
@@ -259,18 +263,24 @@ Bug sim_spawn_bug(Sim* sim, Loadout loadout, vec2s pos, f32 rot)
         sim_spawn_legs(sim, &bug, segment, sprite);
     }
 
-    for (u32 i = 0; i < bug.n_segments; i++)
+    for (u32 i = bug.n_segments; i-- > 0;)
     {
         bool last = i == bug.n_segments - 1;
         Entity* e = scene_get_entity(sim->scene, bug.segments[i]);
         e->link.follow = last ? bug.entity : bug.segments[i + 1];
         SpriteId follow_sprite = last ? info->body : scene_get_entity(sim->scene, e->link.follow)->sprite.id;
         e->link.dist = vec2_norm(sprite_get_tag(follow_sprite, SpriteTag_follow)->pos) * 0.85f;
+
+        Entity* follow = scene_get_entity(sim->scene, e->link.follow);
+        e->world.rot = follow->world.rot + 0.9f;
+        e->world.pos = vec2_sub(follow->world.pos, vec2_rotate(vec2_x(e->link.dist), e->world.rot));
+        entity_apply_world(e);
     }
 
     {
         bug.hpbar = scene_create_entity(sim->scene, CT_Transform | CT_Sprite, .name = sstr("hpbar"),
             .parent = sim->root,
+            .world = { .pos = vec2_sub(pos, vec2_y(100.0f)), .scale = VEC2_ONE },
             .sprite.id = SPRITE_HPBAR_BORDER,
             .sprite.layer = Layer_Hpbar2
         );
