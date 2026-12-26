@@ -62,8 +62,10 @@ struct {
         struct {
             bool active;
             bool picking;
+            bool picked;
             u32 battle_index;
             u32 n_wins;
+            mrw_rng seed;
             mrw_rng rng;
             Loadout player;
         } run;
@@ -116,15 +118,16 @@ struct {
         Sim sim;
 
         ScreenRoot root;
+        EntityHandle scroll;
         EntityHandle sim_root;
+        EntityHandle arena;
         struct {
             EntityHandle root;
-            EntityHandle enemy_items[MAX_UPGRADES];
-            u32 n_enemy_items;
-            EntityHandle player_items[MAX_UPGRADES];
-            u32 n_player_items;
-        } arena;
+            EntityHandle enemy[MAX_UPGRADES];
+            EntityHandle player[MAX_UPGRADES];
+        } items;
         EntityHandle sim_timer;
+        EntityHandle winloss;
         EntityHandle countdown;
         f32 tick_accum;
         bool fast_mode;
@@ -133,15 +136,26 @@ struct {
 
         struct {
             EntityHandle root;
+            bool enemy_view;
+            EntityHandle enemy_btn;
+            EntityHandle fight_btn;
+            Bug player;
+            Bug enemy;
             bool weapons;
+            u32 n_options;
             struct {
                 UpgradeInfoId id;
                 WeaponType weapon;
                 EntityHandle box;
-                EntityHandle item;
-                EntityHandle description;
             } o[3];
-        } upgrades;
+        } picking;
+
+        struct {
+            EntityHandle root;
+            EntityHandle name;
+            EntityHandle text;
+            EntityHandle target;
+        } description;
 
         f32 start_timer;
         Loadout enemy;
@@ -156,9 +170,16 @@ struct {
     } playing;
 } game;
 
+void game_init_playing(void);
+void game_tick_playing(void);
+
 #define game_entity(handle) scene_get_entity(&game.scene, (handle))
 #define game_create_entity(...) scene_create_entity(&game.scene, __VA_ARGS__)
 #define game_text(...) text(mrw_format(mem.frame, __VA_ARGS__))
+
+void game_delete_entity(EntityHandle handle) {
+    if (game_entity(handle)) scene_delete_entity(&game.scene, handle);
+}
 
 vec2s anchor_pos(EntityHandle anchor)
 {
@@ -192,49 +213,6 @@ ScreenRoot game_create_screen_root(str name, EntityHandle parent, vec2s anchor)
     return root;
 }
 
-void game_tick_dpad(void)
-{
-    f32 dpad_radius = entity_sprite_size(game_entity(game.playing.dpad.bg)).x * .5f;
-    Entity* pad = game_entity(game.playing.dpad.pad);
-    if (is_finger_down(&game.playing.dpad.finger, .at = pad->world.pos, .radius = dpad_radius))
-    {
-        finger_consume(game.playing.dpad.finger);
-        pad->world.pos = finger_pos(game.playing.dpad.finger);
-        entity_apply_world(pad);
-        if (vec2_norm(pad->local.pos) > dpad_radius)
-        {
-            pad->local.pos = vec2_scale(vec2_normalize(pad->local.pos), dpad_radius);
-            entity_apply_local(pad);
-        }
-    }
-    else if (is_finger_down(&game.playing.dpad.finger, .at = anchor_pos(game.playing.root.mb), .wh = vec2_xy(draw_width(), 1000.0f)))
-    {
-        finger_consume(game.playing.dpad.finger);
-        Entity* dpad = game_entity(game.playing.dpad.root);
-        dpad->world.pos = finger_pos(game.playing.dpad.finger);
-        entity_apply_world(dpad);
-        mrw_debug("halo");
-    }
-    else {
-        Entity* dpad = game_entity(game.playing.dpad.root);
-        dpad->local.pos = vec2_y(250.0f);
-        entity_apply_local(dpad);
-
-        pad->local.pos = VEC2_ZERO;
-        entity_apply_local(pad);
-    }
-
-    game.playing.input.move = vec2_normalize(pad->local.pos);
-}
-
-void game_tick_reels(void)
-{
-    if ((game.playing.fast_mode = is_finger_down(&game.playing.fast_mode_finger, .at = anchor_pos(game.playing.root.rm), .wh = vec2_xy(200.0f, draw_height()), .length = 0.5f)))
-    {
-        finger_consume(game.playing.fast_mode_finger);
-    }
-}
-
 void game_fade_in(EntityHandle parent, f32 len, f32 delay)
 {
     EntityHandle fade = game_create_entity(CT_Transform | CT_Sprite,
@@ -262,48 +240,6 @@ void game_transition(GameState state)
 {
     game.next_state = state;
     game.fade = game_fade_out(game.scene.root, 0.5f, 0.0f);
-}
-
-void game_playing_tick_ui(void)
-{
-    {
-        Entity* pause_btn = game_entity(game.playing.pause_btn);
-        FingerId f = { 0 };
-        if (is_finger_down(&f, .at = pause_btn->world.pos, .radius = entity_sprite_size(pause_btn).x))
-        {
-            finger_consume(f);
-
-            game.playing.paused = !game.playing.paused;
-        }
-    }
-
-    if (game.playing.paused)
-    {
-        Entity* quit_btn = game_entity(game.playing.pause.quit_btn);
-        FingerId f;
-        if (is_finger_pressed(&f, .at = quit_btn->world.pos, .wh = entity_sprite_size(quit_btn)))
-            game_transition(GameState_Menu);
-        return;
-    }
-
-    switch (game.playing.state)
-    {
-        case PlayingState_Starting:
-        {
-            game_tick_dpad();
-            game_tick_reels();
-        } break;
-
-        case PlayingState_Picking:
-        {
-        } break;
-
-        case PlayingState_Battle:
-        {
-            game_tick_dpad();
-            game_tick_reels();
-        } break;
-    }
 }
 
 void game_init_loading(void)
@@ -457,102 +393,6 @@ void game_init_menu(void)
     );
 }
 
-f32 game_find_sim_mul(Scene* scene, f32 target_len, Loadout player, Loadout enemy, EntityHandle arena, mrw_rng rng)
-{
-    f32 mul = 1.0f;
-    for (u32 attempt = 0; attempt < 8; attempt++) {
-        EntityHandle root = scene_create_entity(scene, CT_Transform, .name = str("uhh"));
-        Sim sim = sim_create(scene, root, player, enemy, arena, rng, &game.rng, mul);
-        sim.simulated = true;
-
-        SimTickResult res = SimTickResult_None;
-        while (res == SimTickResult_None) res = sim_tick(&sim, (SimInput){ 0 });
-        scene_delete_entity(scene, root);
-
-        if (res != SimTickResult_Timeout && fabsf(sim.time - target_len) <= 2.0f) break;
-        mul *= target_len / sim.time;
-        mrw_debug("finding sim mul attempt {} took {}, mul: {}", attempt, sim.time, mul);
-    }
-    return mul;
-}
-
-i32 game_loadout_free_weapon_slot(Loadout* l)
-{
-    for (u32 i = 0; i < bugs[l->bug].n_weapon_slots; i++)
-        if (l->weapons[i] == WeaponType_None) return (i32)i;
-    return -1;
-}
-
-Loadout game_loadout_for_battle(mrw_rng* rng, u32 battle_i)
-{
-    Loadout l = { .bug = (BugType)mrw_random_u32_to(rng, (u32)BugType_Count) };
-
-    u32 picks = battle_i + 1;
-    u32 weapon_picks = picks / 3;
-
-    u32 n_weapons = min(1 + weapon_picks, bugs[l.bug].n_weapon_slots);
-    for (u32 i = 0; i < n_weapons; i++)
-        l.weapons[i] = (WeaponType)(WeaponType_None + 1 + mrw_random_u32_to(rng, WeaponType_Count - 1));
-
-    u32 n_upgrades = picks - (n_weapons - 1);
-    for (u32 i = 0; i < n_upgrades; i++)
-        l.upgrades[l.n_upgrades++] = stats_pick_upgrade(stats_pick_rarity(rng), l.upgrades, l.n_upgrades, rng);
-
-    return l;
-}
-
-void game_picking_pick_upgrades(mrw_rng* rng)
-{
-    game.playing.upgrades.weapons = (game.save.run.battle_index % 3 == 2) && (game_loadout_free_weapon_slot(&game.save.run.player) >= 0);
-
-    if (game.playing.upgrades.weapons)
-    {
-        WeaponType prev[2] = { 0 };
-        for (u32 i = 0; i < 2; i++)
-        {
-            Entity* box = game_entity(game.playing.upgrades.o[i].box);
-            box->local.pos.x = i == 0 ? 200.0f : -200.0f;
-            entity_apply_local(box);
-
-            Entity* item = game_entity(game.playing.upgrades.o[i].item);
-            WeaponType id = stats_pick_weapon((WeaponTypeSlice)slice_to(prev, i), rng);
-            prev[i] = game.playing.upgrades.o[i].weapon = id;
-            game.save.seen_weapons[id] = true;
-            item->sprite.id = weapons[id].sprite;
-        }
-
-        entity_enable(game_entity(game.playing.upgrades.o[2].box), CT_Hidden);
-    }
-    else
-    {
-        for (i32 i = 0; i < 3; i++)
-        {
-            Entity* box = game_entity(game.playing.upgrades.o[i].box);
-            entity_disable(box, CT_Hidden);
-            box->local.pos.x = (i - 1) * 350.0f;
-            entity_apply_local(box);
-
-            Entity* item = game_entity(game.playing.upgrades.o[i].item);
-            game.playing.upgrades.o[i].id = stats_pick_upgrade(stats_pick_rarity(rng), game.save.run.player.upgrades, game.save.run.player.n_upgrades, rng);
-            game.save.seen_upgrades[game.playing.upgrades.o[i].id] = true;
-            item->sprite.id = SPRITE_ITEM1;
-        }
-    }
-}
-
-void game_playing_show_items(void)
-{
-    for (u32 i = 0; i < game.save.run.player.n_upgrades; i++)
-    {
-        game_entity(game.playing.arena.player_items[i])->sprite.id = SPRITE_ITEM1;
-    }
-
-    for (u32 i = 0; i < game.playing.enemy.n_upgrades; i++)
-    {
-        game_entity(game.playing.arena.enemy_items[i])->sprite.id = SPRITE_ITEM1;
-    }
-}
-
 void game_save_bool_array(FILE* f, cstr key, bool* flags, str* names, u32 count)
 {
     printfb(f, "\"{}\": [", key);
@@ -597,203 +437,12 @@ void game_save(void)
     game_save_bool_array(f, "seen_weapons", game.save.seen_weapons, _weapon_type_names, WeaponType_Count);
 
     printfb(f, "\"run\": %{\n\"active\": {},\n\"picking\": {},\n", (i32)game.save.run.active, (i32)game.save.run.picking);
-    printfb(f, "\"battle_index\": {},\n\"rng\": {},\n\"player\": ", game.save.run.battle_index, (i32)game.save.run.rng);
+    printfb(f, "\"picked\": {},\n\"battle_index\": {},\n\"n_wins\": {},\n", (i32)game.save.run.picked, game.save.run.battle_index, game.save.run.n_wins);
+    printfb(f, "\"seed\": {},\n\"rng\": {},\n\"player\": ", (i32)game.save.run.seed, (i32)game.save.run.rng);
     game_save_loadout(f, &game.save.run.player);
     printfb(f, "\n}\n}\n");
 
     fclose(f);
-}
-
-void game_playing_set_state(PlayingState state)
-{
-    game.playing.state = state;
-
-    mrw_rng rng = game.save.run.rng;
-    game.playing.enemy = game_loadout_for_battle(&rng, game.save.run.battle_index);
-
-    switch (state)
-    {
-        case PlayingState_Starting: {
-            game.save.run.picking = false;
-
-            game_playing_show_items();
-
-            if (game.playing.sim_root.valid) scene_delete_entity(&game.scene, game.playing.sim_root);
-            game.playing.sim_root = game_create_entity(CT_Transform, .parent = game.playing.root.mm, .name = str("sim"));
-
-            f32 mul = game_find_sim_mul(&game.scene, 20.0f, game.save.run.player, game.playing.enemy, game.playing.arena.root, rng);
-
-            game.playing.sim = sim_create(
-                &game.scene,
-                game.playing.sim_root,
-                game.save.run.player,
-                game.playing.enemy,
-                game.playing.arena.root,
-                rng,
-                &game.rng,
-                mul
-            );
-
-            entity_disable(game_entity(game.playing.dpad.root), CT_Hidden);
-
-            Entity* countdown = game_entity(game.playing.countdown);
-            countdown->text.size = FONT_SIZE * 10.0f;
-            entity_disable(countdown, CT_Hidden);
-            game.playing.start_timer = 3.0f;
-            tween_game(game.playing.countdown, text.size, FONT_SIZE, 1.0f, EASE_IN, Tween_World, .repeat = 3);
-        } break;
-        case PlayingState_Picking: {
-            game.save.run.picking = true;
-
-            entity_enable(game_entity(game.playing.dpad.root), CT_Hidden);
-            entity_disable(game_entity(game.playing.upgrades.root), CT_Hidden);
-
-            game_picking_pick_upgrades(&rng);
-            game_playing_show_items();
-            // show enemy somewher
-
-            Entity* root = game_entity(game.playing.upgrades.root);
-            root->local.pos.y = 0;
-            entity_apply_local(root);
-        } break;
-        case PlayingState_Battle: {
-            game.playing.tick_accum = 0.0f;
-            game.playing.input = (SimInput){ 0 };
-            entity_disable(game_entity(game.playing.sim_timer), CT_Hidden);
-        } break;
-    }
-
-    game_save();
-}
-
-void game_init_playing(void)
-{
-    game.save.run.active = true;
-    game.playing.root = game_create_screen_root(str("playing"), game.scene.root, VEC2_ZERO);
-
-    game.playing.pause_btn = game_create_entity(CT_Transform | CT_Sprite, .name = str("pause_btn"),
-        .parent = game.playing.root.rt,
-        .sprite = { .id = SPRITE_CANNON3, .layer = Layer_Ui },
-        .local.pos = vec2_negate(sprite_size(SPRITE_CANNON3)),
-        .local.scale = VEC2_ONE
-    );
-
-    game.playing.pause.root = game_create_entity(CT_Transform | CT_Hidden, .name = str("pause"), .parent = game.playing.root.mm);
-    game_create_entity(CT_Transform | CT_Text, .name = str("pause_title"),
-        .parent = game.playing.pause.root,
-        .local.pos.y = 130.0f,
-        .text = { .s = str("Paused"), .size = FONT_SIZE * 2.5f, .align = TextAlign_Center, .tint = RGB(0.23f, 0.28f, 0.34f), .layer = Layer_Pause }
-    );
-    game_create_entity(CT_Transform | CT_Text, .name = str("quit_text"),
-        .parent = game.playing.pause.root,
-        .local.pos.y = -130.0f,
-        .text = { .s = str("Quit"), .size = FONT_SIZE * 1.5f, .align = TextAlign_Center, .layer = Layer_Pause }
-    );
-    game.playing.pause.quit_btn = game_create_entity(CT_Transform | CT_Sprite, .name = str("quit_btn"),
-        .parent = game.playing.pause.root,
-        .sprite = { .id = SPRITE_PIXEL, .tint = COLOR_RED, .layer = Layer_Pause },
-        .local.pos.y = -130.0f
-    );
-    entity_set_size(game_entity(game.playing.pause.quit_btn), vec2_xy(500.0f, 180.0f));
-    EntityHandle pause_bg = game_create_entity(CT_Transform | CT_Sprite, .name = str("pause_bg"),
-        .parent = game.playing.pause.root,
-        .sprite = { .id = SPRITE_PIXEL, .tint = RGB(0.93f, 0.93f, 0.93f), .layer = Layer_Pause }
-    );
-    entity_set_size(game_entity(pause_bg), vec2_xy(800.0f, 600.0f));
-
-    {
-        game.playing.arena.root = game_create_entity(CT_Transform | CT_Sprite, .name = str("stump"),
-            .parent = game.playing.root.mm,
-            .sprite = { .id = SPRITE_STUMP, .layer = Layer_Background2 }
-        );
-
-        for (u32 i = 0; i < sprites[SPRITE_STUMP].n_tags; i++)
-        {
-            SpriteTagInfo* t = &sprite_tags[sprites[SPRITE_STUMP].tags_i + i];
-            if (t->tag == SpriteTag_leg) {
-                game_create_entity(CT_Transform | CT_Sprite, .name = str("stump_leg"),
-                    .parent = game.playing.arena.root,
-                    .sprite.id = SPRITE_STUMP_LEG,
-                    .local.pos = t->pos,
-                    .local.rot = t->rot,
-                    .sprite.layer = Layer_Background1
-                );
-            }
-            else if (t->tag == SpriteTag_enemy_item_spawn)
-            {
-                game.playing.arena.enemy_items[game.playing.arena.n_enemy_items++] = game_create_entity(CT_Transform | CT_Sprite, .name = sstr("enemy_item_spawn"),
-                    .parent = game.playing.arena.root,
-                    .local = { .pos = t->pos, .rot = t->rot }
-                );
-            }
-            else if (t->tag == SpriteTag_player_item_spawn)
-            {
-                game.playing.arena.player_items[game.playing.arena.n_player_items++] = game_create_entity(CT_Transform | CT_Sprite, .name = sstr("player_item_spawn"),
-                    .parent = game.playing.arena.root,
-                    .local = { .pos = t->pos, .rot = t->rot }
-                );
-            }
-        }
-    }
-
-    {
-        game.playing.dpad.root = game_create_entity(CT_Transform, .name = str("dpad"),
-            .parent = game.playing.root.mb,
-            .sprite.layer = Layer_Ui,
-            .local = { .pos = vec2_y(250.0f), .scale = VEC2_ONE }
-        );
-
-        game.playing.dpad.bg = game_create_entity(CT_Transform | CT_Sprite, .name = str("dpad_bg"),
-            .parent = game.playing.dpad.root,
-            .sprite.id = SPRITE_DPAD_BG
-        );
-        game.playing.dpad.pad = game_create_entity(CT_Transform | CT_Sprite, .name = str("dpad_pad"),
-            .parent = game.playing.dpad.root,
-            .sprite.id = SPRITE_DPAD_PAD
-        );
-    }
-
-    game.playing.upgrades.root = game_create_entity(CT_Transform | CT_Hidden, .name = str("upgrades"),
-        .parent = game.playing.root.mm,
-        .world.pos.y = -draw_height() - 500,
-        .world.scale = VEC2_ONE
-    );
-
-    for (i32 i = 0; i < 3; i++)
-    {
-        EntityHandle box = game.playing.upgrades.o[i].box = game_create_entity(CT_Transform | CT_Sprite, .name = str("upgrade"),
-            .parent = game.playing.upgrades.root,
-            .sprite.id = SPRITE_ITEMBOX,
-            .sprite.layer = Layer_Ui,
-            .local.pos.x = (i - 1) * 350
-        );
-        game.playing.upgrades.o[i].item = game_create_entity(CT_Transform | CT_Sprite, .name = str("upgrade_item"),
-            .parent = box,
-            .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_item)
-        );
-        game.playing.upgrades.o[i].description = game_create_entity(CT_Transform | CT_Text, .name = str("upgrade_description"),
-            .parent = box,
-            .local.pos = sprite_get_tag_pos(SPRITE_ITEMBOX, SpriteTag_description)
-        );
-    }
-
-    game.playing.sim_timer = game_create_entity(CT_Transform | CT_Text, .name = str("sim_timer"),
-        .parent = game.playing.root.mt,
-        .local.pos.y = -200.0f,
-        .local.scale = VEC2_ONE,
-        .text.size = FONT_SIZE * 2.0f,
-        .text.align = TextAlign_Center,
-        .text.layer = Layer_Ui
-    );
-
-    game.playing.countdown = game_create_entity(CT_Transform | CT_Text | CT_Hidden, .name = str("countdown"),
-        .parent = game.playing.root.mm,
-        .text.size = FONT_SIZE * 4.0f,
-        .text.align = TextAlign_Center,
-        .text.layer = Layer_Ui
-    );
-
-    game_playing_set_state(game.save.run.picking ? PlayingState_Picking : PlayingState_Starting);
 }
 
 void game_init_state(GameState state)
@@ -809,6 +458,7 @@ void game_init_state(GameState state)
             break;
         case GameState_Playing:
             game.save.run.active = false;
+            game_save();
             scene_delete_entity(&game.scene, game.playing.root.mm);
             buf_set(&game.playing, 0, sizeof(game.playing));
             break;
@@ -910,7 +560,7 @@ void game_tick_menu(void)
 
         buf_set(&game.save.run, 0, sizeof(game.save.run));
         game.save.run.picking = true;
-        game.save.run.rng = game.save.seed + game.save.n_runs++;
+        game.save.run.seed = game.save.run.rng = game.save.seed + game.save.n_runs++;
         game.save.run.player = (Loadout) { .bug = game.save.bug, .weapons = { WeaponType_Cannon1 } };
 
         game_transition(GameState_Playing);
@@ -936,121 +586,6 @@ void game_tick_menu(void)
         f32 target = -game.menu.page * w;
         pages->world.pos.x += (target - pages->world.pos.x) * (1.0f - expf(-timer.game.dt * 10.0f));
         entity_apply_world(pages);
-    }
-}
-
-void game_tick_playing(void)
-{
-    game_playing_tick_ui();
-
-    Entity* pause = game_entity(game.playing.pause.root);
-    if (game.playing.paused) {
-        entity_disable(pause, CT_Hidden);
-        return;
-    }
-    entity_enable(pause, CT_Hidden);
-
-    tweens_update(&tweens.game, &game.scene, timer.game.dt);
-
-    switch (game.playing.state)
-    {
-        case PlayingState_Starting:
-        {
-            game.playing.start_timer -= timer.game.dt;
-            Entity* countdown = game_entity(game.playing.countdown);
-            countdown->text.s = mrw_format(mem.frame, "{}", ((i32)game.playing.start_timer + 1));
-            if (game.playing.start_timer <= 0.0f)
-            {
-                entity_enable(countdown, CT_Hidden);
-                game_playing_set_state(PlayingState_Battle);
-            }
-        } break;
-
-        case PlayingState_Picking:
-        {
-            for (u32 i = 0; i < 3; i++)
-            {
-                Entity* box = game_entity(game.playing.upgrades.o[i].box);
-                if (entity_has(box, CT_Hidden)) continue;
-
-                Entity* description = game_entity(game.playing.upgrades.o[i].description);
-                if (game.playing.upgrades.weapons)
-                {
-                    WeaponType w = game.playing.upgrades.o[i].weapon;
-                    description->text.s = mrw_format(mem.frame, "{}\n{}", weapons[w].name, weapons[w].description);
-                }
-                else
-                {
-                    UpgradeInfo* upgrade = &upgrades[game.playing.upgrades.o[i].id];
-                    description->text.s = mrw_format(mem.frame, "{}\n{}", upgrade->name, upgrade->description);
-                }
-
-                FingerId f;
-                if (!is_finger_pressed(&f, .at = box->world.pos, .wh = entity_sprite_size(box)))
-                    continue;
-
-                if (game.playing.upgrades.weapons)
-                    game.save.run.player.weapons[game_loadout_free_weapon_slot(&game.save.run.player)] = game.playing.upgrades.o[i].weapon;
-                else
-                    game.save.run.player.upgrades[game.save.run.player.n_upgrades++] = game.playing.upgrades.o[i].id;
-
-                Entity* root = game_entity(game.playing.upgrades.root);
-                entity_enable(root, CT_Hidden);
-                game_playing_set_state(PlayingState_Starting);
-                break;
-            }
-        } break;
-
-        case PlayingState_Battle:
-        {
-            game.playing.tick_accum = min(game.playing.tick_accum + timer.game.dt, 10 * SIM_DT);
-            while (game.playing.tick_accum >= SIM_DT) {
-                game.playing.tick_accum -= SIM_DT;
-                u32 tick_rate = game.playing.fast_mode ? 10 : 1;
-                SimTickResult res = 0;
-                for (u32 i = 0; i < tick_rate; i++)
-                {
-                    res = sim_tick(&game.playing.sim, game.playing.input);
-                    if (res != SimTickResult_None) break;
-                    Entity* timer = game_entity(game.playing.sim_timer);
-                    timer->text.s = mrw_format(mem.frame, "{}", (i32)(30.0f - game.playing.sim.time));
-
-                    for (u32 j = 0; j < game.save.run.player.n_upgrades; j++)
-                    {
-                        if (game.playing.sim.player.upgrades[j].last_tick != game.playing.sim.ticks) continue;
-                        EntityHandle h = game.playing.arena.player_items[j];
-                        game_entity(h)->local.scale = VEC2_ONE;
-                        tween_game_clear(h);
-                        tween_game(h, local.scale, (vec2_xy(2.0f, 2.0f)), .1f, EASE_LINEAR, Tween_Local | Tween_Bounce, .repeat = 1);
-                    }
-
-                    for (u32 j = 0; j < game.playing.enemy.n_upgrades; j++)
-                    {
-                        if (game.playing.sim.enemy.upgrades[j].last_tick != game.playing.sim.ticks) continue;
-                        EntityHandle h = game.playing.arena.enemy_items[j];
-                        game_entity(h)->local.scale = VEC2_ONE;
-                        tween_game_clear(h);
-                        tween_game(h, local.scale, (vec2_xy(2.0f, 2.0f)), .1f, EASE_LINEAR, Tween_Local | Tween_Bounce, .repeat = 1);
-                    }
-                }
-
-                if (res != SimTickResult_None)
-                {
-                    entity_enable(game_entity(game.playing.sim_timer), CT_Hidden);
-                    if (res == SimTickResult_Win) game.save.run.n_wins++;
-                    game.save.run.battle_index++;
-
-                    if (game.save.run.n_wins >= 10 || game.save.run.battle_index >= 15) {
-                        game_transition(GameState_Menu);
-                        break;
-                    }
-
-                    game.save.run.rng = pcg_hash(&game.save.run.rng);
-                    game_playing_set_state(PlayingState_Picking);
-                    break;
-                }
-            }
-        } break;
     }
 }
 
@@ -1112,25 +647,25 @@ void game_load_bool_array(JsonObject json, bool* flags, str* names, u32 count)
 {
     for (JsonObject c = json_first(json); c.val.type; c = json_next(c))
     {
-        u32 i = _name_index(c.val.string, names, count);
+        u32 i = _find_str(c.val.string, names, count);
         if (i < count) flags[i] = true;
     }
 }
 
 Loadout game_load_loadout(JsonObject json)
 {
-    Loadout l = { .bug = _name_index(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count) };
+    Loadout l = { .bug = _find_str(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count) };
 
     for (JsonObject c = json_first(json_find(json, str("upgrades"))); c.val.type; c = json_next(c))
     {
-        u32 i = _name_index(c.val.string, _upgrade_names, n_upgrades);
+        u32 i = _find_str(c.val.string, _upgrade_names, n_upgrades);
         if (i < n_upgrades) l.upgrades[l.n_upgrades++] = i;
     }
 
     u32 n_weapons = 0;
     for (JsonObject c = json_first(json_find(json, str("weapons"))); c.val.type; c = json_next(c))
     {
-        u32 i = _name_index(c.val.string, _weapon_type_names, WeaponType_Count);
+        u32 i = _find_str(c.val.string, _weapon_type_names, WeaponType_Count);
         if (i < WeaponType_Count) l.weapons[n_weapons++] = i;
     }
 
@@ -1146,7 +681,7 @@ void game_load(void)
     game.save.seed = json_find(json, str("seed")).val.integer;
     game.save.n_runs = json_find(json, str("n_runs")).val.integer;
     game.save.n_wins = json_find(json, str("n_wins")).val.integer;
-    game.save.bug = _name_index(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count);
+    game.save.bug = _find_str(json_find(json, str("bug")).val.string, _bug_type_names, BugType_Count);
     game_load_bool_array(json_find(json, str("settings")), game.save.settings, _setting_names, Setting_Count);
     game_load_bool_array(json_find(json, str("unlocked_bugs")), game.save.unlocked_bugs, _bug_type_names, BugType_Count);
     game_load_bool_array(json_find(json, str("seen_upgrades")), game.save.seen_upgrades, _upgrade_names, n_upgrades);
@@ -1155,6 +690,9 @@ void game_load(void)
     JsonObject run = json_find(json, str("run"));
     game.save.run.active = json_find(run, str("active")).val.integer;
     game.save.run.picking = json_find(run, str("picking")).val.integer;
+    game.save.run.picked = json_find(run, str("picked")).val.integer;
+    game.save.run.n_wins = json_find(run, str("n_wins")).val.integer;
+    game.save.run.seed = json_find(run, str("seed")).val.integer;
     game.save.run.battle_index = json_find(run, str("battle_index")).val.integer;
     game.save.run.rng = json_find(run, str("rng")).val.integer;
     game.save.run.player = game_load_loadout(json_find(run, str("player")));

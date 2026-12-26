@@ -1,22 +1,43 @@
 [
   { "name": "dmg1", "rarity": "Last", "add": { "damage": 10.0 } },
 
-  { "name": "common1", "rarity": "Common", "add": { "damage": 10.0 } },
-  { "name": "common2", "rarity": "Common", "mul": { "damage": 1.0 } },
-  { "name": "common3", "rarity": "Common", "add": { "damage": 30.0 } },
+  { "name": "common1", "rarity": "Common", "affinity": ["heavy"], "add": { "damage": 10.0 } },
+  { "name": "common2", "rarity": "Common", "affinity": ["heavy"], "mul": { "damage": 1.0 } },
+  { "name": "common3", "rarity": "Common", "affinity": ["heavy"], "add": { "damage": 30.0 } },
 
-  { "name": "fire", "rarity": "Common", "add": { "fire": 1.0 } },
-  { "name": "ice", "rarity": "Common", "add": { "ice": 1.0 } },
-  { "name": "poison", "rarity": "Common", "add": { "poison": 1.0 } },
+  { "name": "poison", "rarity": "Common", "affinity": ["poison"], "add": { "poison": 1.0 } },
+  { "name": "poison2", "rarity": "Common", "affinity": ["poison"], "add": { "damage": 5.0 } },
+  { "name": "poison3", "rarity": "Common", "affinity": ["poison", "rapid"], "mul": { "fire_rate": 0.2 } },
+  { "name": "poison4", "rarity": "Rare", "affinity": ["poison", "armor"], "add": { "armor": 15.0 } },
 
+  { "name": "fire", "rarity": "Common", "affinity": ["fire"], "add": { "fire": 1.0 } },
+  { "name": "fire2", "rarity": "Common", "affinity": ["fire"], "add": { "damage": 5.0 } },
+  { "name": "fire3", "rarity": "Common", "affinity": ["fire", "heavy"], "mul": { "damage": 0.3 } },
+  { "name": "fire4", "rarity": "Rare", "affinity": ["fire", "rapid"], "mul": { "fire_rate": 0.3 } },
+
+  { "name": "ice", "rarity": "Common", "affinity": ["ice"], "add": { "ice": 1.0 } },
+  { "name": "ice2", "rarity": "Common", "affinity": ["ice", "armor"], "add": { "armor": 10.0 } },
+  { "name": "ice3", "rarity": "Rare", "affinity": ["ice"], "add": { "max_hp": 30.0 } },
+
+  { "name": "armor1", "rarity": "Common", "affinity": ["armor"], "add": { "armor": 10.0 } },
+  { "name": "armor2", "rarity": "Common", "affinity": ["armor"], "add": { "max_hp": 20.0 } },
+  { "name": "armor3", "rarity": "Common", "affinity": ["armor", "heavy"], "add": { "armor": 5.0, "damage": 5.0 } },
+  { "name": "armor4", "rarity": "Rare", "affinity": ["armor"], "mul": { "armor": 0.5 } },
+
+  { "name": "rapid1", "rarity": "Common", "affinity": ["rapid"], "mul": { "fire_rate": 0.2 } },
+  { "name": "rapid2", "rarity": "Common", "affinity": ["rapid"], "add": { "fire_rate": 0.5 } },
   {
     "name": "Rare1",
+    "description": "+0.1 fire_rate\non every shot",
     "rarity": "Rare",
+    "affinity": ["rapid"],
     "trigger": {
       "type": "OnFire",
       "add": { "fire_rate": 0.1 }
     }
   },
 
-  { "name": "Epic1", "rarity": "Epic", "add": { "damage": 10.0 } }
+  { "name": "Epic1", "rarity": "Epic", "affinity": ["heavy"], "add": { "damage": 10.0 } },
+  { "name": "Epic2", "rarity": "Epic", "affinity": ["poison", "fire"], "add": { "poison": 1.0, "fire": 1.0 } },
+  { "name": "Epic3", "rarity": "Epic", "affinity": ["armor", "rapid"], "add": { "armor": 20.0 }, "mul": { "fire_rate": 0.3 } }
 ]

@@ -2,34 +2,14 @@
 #include "marrow/marrow.h"
 #include "src/base.c"
 
-struct {
-  bool headless;
-  HeadlessConfig headless_config;
-} args;
-
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv)
 {
     const char* base = SDL_GetBasePath();
     if (base && chdir(base) != 0) mrw_debug("change base dir failed");
 
-    for (i32 i = 1; i < argc; i++)
-    {
-        char* next = argv[i + 1];
-        if (c_str_eq(argv[i], "--headless")) { args.headless = true; }
-        else if (c_str_eq(argv[i], "--n_runs")) { args.headless_config.n_runs = str_parse_i32(str(next)); i++; }
-        else if (c_str_eq(argv[i], "--seed")) { args.headless_config.seed = str_parse_i32(str(next)); i++; }
-        else if (c_str_eq(argv[i], "--output")) { args.headless_config.output = str(next); i++; }
-    }
-
     bool success = true;
     if (success) success |= mem_init();
     if (success) upgrades_load(mem.stable);
-
-    if (args.headless)
-    {
-        headless_run(args.headless_config);
-        return SDL_APP_SUCCESS;
-    }
 
     if (success) success |= game_init();
     if (success) success |= audio_init(mem.stable);
@@ -51,7 +31,6 @@ SDL_AppResult SDL_AppIterate(void* appstate)
 
 void SDL_AppQuit(void* appstate, SDL_AppResult result)
 {
-    if (args.headless) return;
     draw_destroy();
     game_destroy();
 }

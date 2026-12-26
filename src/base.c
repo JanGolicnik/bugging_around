@@ -54,6 +54,7 @@
 #define RGBA(r, g, b, a) (vec4s){{ r, g, b, a }}
 
 #define COLOR_BLACK  RGB(0.10f, 0.10f, 0.12f)
+#define COLOR_GRAY   RGB(0.35f, 0.35f, 0.35f)
 #define COLOR_WHITE  RGB(0.95f, 0.94f, 0.91f)
 #define COLOR_RED    RGB(0.90f, 0.31f, 0.31f)
 #define COLOR_GREEN  RGB(0.42f, 0.78f, 0.45f)
@@ -128,8 +129,8 @@ static f32 vec2_angle(vec2s v)
 #ifndef BUGGIN_GAME
 #include "game.c"
 
-#ifndef BUGGIN_HEADLESS
-#include "headless.c"
+#ifndef BUGGIN_PLAYING
+#include "playing.c"
 
 #endif
 #endif

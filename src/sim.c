@@ -123,7 +123,14 @@ void sim_recalculate_stats(Sim* sim, Bug* bug)
         }
     }
 
-    bug->stats = sim_apply_stats(bugs[bug->loadout.bug].base, &bug->add, &bug->mul);
+    Stats base = bugs[bug->loadout.bug].base;
+    for (u32 i = 0; i < MAX_WEAPONS; i++)
+    {
+        base.armor += weapons[bug->loadout.weapons[i]].base.armor;
+        base.max_hp += weapons[bug->loadout.weapons[i]].base.max_hp;
+    }
+
+    bug->stats = sim_apply_stats(base, &bug->add, &bug->mul);
     bug->stats.armor = fmaxf(bug->stats.armor, 0.0f);
     bug->stats.max_hp *= sim->hp_mul;
     bug->hp = fminf(bug->hp, bug->stats.max_hp);
@@ -183,6 +190,33 @@ void sim_spawn_legs(Sim* sim, Bug* bug, EntityHandle parent, SpriteId parent_spr
     }
 }
 
+EntityHandle sim_create_dot(Scene* scene, EntityHandle parent, vec2s pos, f32 size, vec4s color)
+{
+    return scene_create_entity(scene, CT_Transform | CT_Sprite, .name = str("dot"),
+        .parent = parent,
+        .world = { .pos = pos, .scale = vec2_splat(size / sprite_size(SPRITE_BULLET).x) },
+        .sprite = { .id = SPRITE_BULLET, .tint = color }
+    );
+}
+
+void sim_create_weapon_dots(Scene* scene, EntityHandle parent, vec2s pos, Loadout* l, WeaponType type)
+{
+    const f32 size = 26.0f;
+    for (u32 i = 0; i < WeaponType_Count; i++)
+    {
+        WeaponInfo* info = &weapons[i];
+        if (info->variant_of != weapon_base(type)) continue;
+
+        u32 n = loadout_affinity_count(l, info->affinity);
+        for (u32 j = 0; j < info->affinity_count; j++)
+        {
+            f32 x = ((f32)j - (info->affinity_count - 1) * 0.5f) * size;
+            sim_create_dot(scene, parent, vec2_add(pos, vec2_x(x)), size, j < n ? affinity_colors[info->affinity] : COLOR_GRAY);
+        }
+        pos.y -= size;
+    }
+}
+
 void sim_spawn_weapons(Sim* sim, Bug* bug)
 {
     u32 slot = 0;
@@ -200,12 +234,14 @@ void sim_spawn_weapons(Sim* sim, Bug* bug)
             if (type == WeaponType_None || type >= WeaponType_Count) continue;
 
             WeaponInfo* info = &weapons[type];
-            w->entity = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Turret, .name = str("turret"),
+            w->entity = scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Turret | CT_Description, .name = str("turret"),
                 .parent = parent,
+                .description = { .name = info->name, .text = info->description },
                 .local.pos = mount->pos,
                 .local.rot = mount->rot,
                 .local.scale = vec2_splat(bugs[bug->loadout.bug].weapon_scale),
                 .sprite.id = info->sprite,
+                .sprite.tint = info->tint,
                 .sprite.layer = Layer_Turrets,
             );
 
@@ -222,6 +258,14 @@ void sim_spawn_weapons(Sim* sim, Bug* bug)
                     .sprite.layer = Layer_Barrels,
                 );
             }
+
+            vec2s dots_pos = vec2_sub(scene_get_entity(sim->scene, w->entity)->world.pos, vec2_y(40.0f));
+            EntityHandle dots = scene_create_entity(sim->scene, CT_Transform, .name = str("weapon_dots"),
+                .parent = parent,
+                .world = { .pos = dots_pos, .scale = VEC2_ONE },
+                .sprite.layer = Layer_Hpbar2
+            );
+            sim_create_weapon_dots(sim->scene, dots, dots_pos, &bug->loadout, type);
         }
     }
 }
@@ -417,14 +461,12 @@ void sim_tick_weapons(Sim* sim, Bug* bug, Bug* other)
 {
     if (sim->time < bug->stunned_until) return;
 
-    Entity* target = scene_get_entity(sim->scene, other->entity);
-    if (!target) return;
-
     for (u32 i = 0; i < MAX_WEAPONS; i++)
     {
         BugWeapon* w = &bug->weapons[i];
+        Entity* target = scene_get_entity(sim->scene, other->entity);
         Entity* turret = scene_get_entity(sim->scene, w->entity);
-        if (!turret) continue;
+        if (!target || !turret) continue;
 
         vec2s to_target = vec2_sub(target->world.pos, turret->world.pos);
         turret->world.rot = atan2f(to_target.y, to_target.x);
@@ -443,15 +485,16 @@ void sim_tick_weapons(Sim* sim, Bug* bug, Bug* other)
         tween_sim(barrel_h, local.pos.x, -20.0f, interval / 4.0f, EASE_OUT_BACK, Tween_Local | Tween_Bounce, .repeat = 1);
 
         SpriteTagInfo* muzzle = sprite_get_tag(barrel->sprite.id, SpriteTag_muzzle);
+        EntityHandle owner = barrel->owner;
         Transform world = entity_local_to_world(barrel, (Transform){ .pos = muzzle->pos, .rot = muzzle->rot, .scale = VEC2_ONE });
         scene_create_entity(sim->scene, CT_Transform | CT_Sprite | CT_Bullet | CT_Collision, .name = str("bullet"),
             .parent = sim->root,
-            .owner = barrel->owner,
+            .owner = owner,
             .world = world,
             .sprite.id = SPRITE_BULLET,
             .sprite.layer = Layer_Bullet,
             .collision = collision_from_sprite(SPRITE_BULLET, CollisionGroup_Bullet),
-            .bullet.damage = w->stats.damage,
+            .bullet = { .damage = w->stats.damage, .poison = w->stats.poison, .fire = w->stats.fire, .ice = w->stats.ice },
         );
         bug_trigger(sim, bug, UpgradeTrigger_OnFire);
     }
@@ -501,9 +544,9 @@ void sim_on_bullet_hit(Sim* sim, Entity* bullet, EntityHandle bullet_h, Entity* 
     if (target)
     {
         target->hp -= damage * (100.0f / (100.0f + target->stats.armor));
-        if (shooter->stats.poison) target->effects[Effect_poison].stacks += 1;
-        if (shooter->stats.fire) target->effects[Effect_fire].stacks += 1;
-        if (shooter->stats.ice) target->effects[Effect_ice].stacks += 1;
+        if (bullet->bullet.poison) target->effects[Effect_poison].stacks += 1;
+        if (bullet->bullet.fire) target->effects[Effect_fire].stacks += 1;
+        if (bullet->bullet.ice) target->effects[Effect_ice].stacks += 1;
         if (target->effects[Effect_fire].stacks) target->effects[Effect_fire].counter += damage;
         if (shooter) bug_trigger(sim, shooter, UpgradeTrigger_OnHit);
         bug_trigger(sim, target, UpgradeTrigger_OnDamaged);

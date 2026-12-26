@@ -16,6 +16,7 @@ ENUM(Component, u16) {
     CT_Bullet = BIT(11),
     CT_Barrel = BIT(12),
     CT_Anchor = BIT(13),
+    CT_Description = BIT(14),
 };
 
 ENUM(TextAlign, u16)
@@ -52,6 +53,7 @@ ENUM(Layer, u16) {
     Layer_TabBar,
     Layer_TabSelected,
     Layer_Ui,
+    Layer_Description,
     Layer_Pause,
     Layer_Fade,
     Layer_Debug,
@@ -141,8 +143,12 @@ STRUCT(Entity) {
     } link;
 
     struct {
-        f32 damage;
+        f32 damage, poison, fire, ice;
     } bullet;
+
+    struct {
+        str name, text;
+    } description;
 };
 
 void entity_enable(Entity* entity, Component components) {
@@ -221,4 +227,22 @@ void entity_set_text_sso(Entity* e, str s) {
 
 str entity_get_text(Entity* e) {
     return e->text.sso ? str(e->text.buf) : e->text.s;
+}
+
+bool entity_is_pressed_c(Entity* e)
+{
+    if (!e) return false;
+    FingerId f;
+    vec2s size = entity_sprite_size(e);
+    if (!is_finger_pressed(&f, .at = e->world.pos, .radius = min(size.x, size.y))) return false;
+    finger_consume(f);
+    return true;
+}
+
+bool entity_is_pressed(Entity* e)
+{
+    FingerId f;
+    if (!e || !is_finger_pressed(&f, .at = e->world.pos, .wh = entity_sprite_size(e))) return false;
+    finger_consume(f);
+    return true;
 }
